@@ -1,0 +1,3 @@
+# How this is made
+
+The design comes from tools a human (the lab owner) directed and used in a private home lab. The public version of the code, the tests and this text were written with AI assistance (Anthropic Claude, in an agentic coding session), then run: the tests in `tests/` pass on the machine that built this release, and the example commands in the README were executed. A human reviews the release before it is published. No part of this was copied from other projects; where similar tools exist the README says so. The AI assistance is stated because it is true, not as a quality claim: read the code and run the tests yourself.

@@ -1,0 +1,232 @@
+"""benchgate: single-stream latency/decode benchmark for an OpenAI-compatible
+chat endpoint that REFUSES to run while real users are on the server.
+
+Standard library only. Subcommands:
+  run      send one request at a time (streaming), after a busy-gate check
+  counters append / report snapshots of the engine's own Prometheus counters
+  summarize  turn a run JSON into CSV rows
+
+The gate (see `busy_reason`) reads the engine's /metrics page before every
+request and defers the request when requests are running or waiting, when
+other clients' prompt tokens grew during the run, or when the metrics sample
+cannot be read (fail closed). A deferred request is recorded, never silently
+dropped, and is not counted as a result.
+
+Method notes: each prompt starts with a random nonce so prefix caching cannot
+hide prefill cost; TTFT is request start to first streamed content or reasoning
+delta (so it includes gateway, queue and prefill); decode tokens/s is
+(completion_tokens - 1) / (end - first token). One sample per cell unless you
+pass --repeat. A single sample is not a distribution.
+"""
+from __future__ import annotations
+
+import argparse
+import csv
+import datetime as dt
+import json
+import os
+import re
+import sys
+import time
+import urllib.error
+import urllib.request
+import uuid
+
+__version__ = "0.1.0"
+WORDS = ("alfa bravo charlie delta echo foxtrot golf hotel india juliet kilo lima mike "
+         "november oscar papa quebec romeo sierra tango uniform victor whiskey xray "
+         "yankee zulu").split()
+RUNNING = "vllm:num_requests_running"
+WAITING = "vllm:num_requests_waiting"
+PROMPT_TOK = "vllm:prompt_tokens_total"
+GEN_TOK = "vllm:generation_tokens_total"
+COUNTER_KEYS = [PROMPT_TOK, GEN_TOK, "vllm:request_success_total",
+                "vllm:time_to_first_token_seconds_sum", "vllm:time_to_first_token_seconds_count"]
+_LINE = re.compile(r"^([a-zA-Z_:][a-zA-Z0-9_:]*)(\{[^}]*\})?\s+([0-9.eE+\-]+|NaN|\+Inf)$")
+
+
+def parse_metrics(text: str) -> dict:
+    """Sum every label set of each metric name in a Prometheus text page."""
+    out: dict = {}
+    for line in text.splitlines():
+        if line.startswith("#"):
+            continue
+        m = _LINE.match(line.strip())
+        if m:
+            try:
+                out[m.group(1)] = out.get(m.group(1), 0.0) + float(m.group(3))
+            except ValueError:
+                pass
+    return out
+
+
+def fetch_metrics(url: str, timeout: float = 10.0) -> dict:
+    with urllib.request.urlopen(url, timeout=timeout) as r:
+        return parse_metrics(r.read().decode("utf-8", "replace"))
+
+
+def busy_reason(now: dict | None, start: dict | None, own_prompt_tokens: float = 0.0,
+                max_foreign_prompt_tokens: float = 1500.0) -> str | None:
+    """Return None if it is safe to send a request, else why not. Fails closed."""
+    if not now:
+        return "metrics unreadable (fail closed)"
+    active = now.get(RUNNING, 0.0) + now.get(WAITING, 0.0)
+    if active > 0:
+        return "%d request(s) running or waiting" % active
+    if start is not None and PROMPT_TOK in now and PROMPT_TOK in start:
+        foreign = (now[PROMPT_TOK] - start[PROMPT_TOK]) - own_prompt_tokens
+        if foreign > max_foreign_prompt_tokens:
+            return "other clients sent %d prompt tokens since start" % foreign
+    return None
+
+
+def make_prompt(words: int) -> str:
+    nonce = "%09d" % (uuid.uuid4().int % 10**9)
+    filler = " ".join(WORDS[i % len(WORDS)] for i in range(words))
+    return "Reference %s. Read the list below, then write a short plain summary of it.\n%s" % (nonce, filler)
+
+
+def one_request(base: str, model: str, prompt: str, max_tokens: int, key: str | None, timeout: float = 600.0) -> dict:
+    body = json.dumps({"model": model, "messages": [{"role": "user", "content": prompt}],
+                       "max_tokens": max_tokens, "temperature": 0, "stream": True,
+                       "stream_options": {"include_usage": True}}).encode()
+    headers = {"Content-Type": "application/json"}
+    if key:
+        headers["Authorization"] = "Bearer " + key
+    req = urllib.request.Request(base.rstrip("/") + "/chat/completions", body, headers)
+    t0 = time.time()
+    first = None
+    chunks = 0
+    usage: dict = {}
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        for raw in r:
+            line = raw.decode("utf-8", "replace").strip()
+            if not line.startswith("data:") or line.endswith("[DONE]"):
+                continue
+            try:
+                d = json.loads(line[5:])
+            except ValueError:
+                continue
+            if d.get("usage"):
+                usage = d["usage"]
+            ch = (d.get("choices") or [{}])[0].get("delta", {})
+            if ch.get("content") or ch.get("reasoning_content") or ch.get("reasoning"):
+                if first is None:
+                    first = time.time()
+                chunks += 1
+    t1 = time.time()
+    ctoks = usage.get("completion_tokens")
+    res = {"ttft_s": round(first - t0, 3) if first else None, "e2e_s": round(t1 - t0, 3),
+           "prompt_tokens": usage.get("prompt_tokens"), "completion_tokens": ctoks,
+           "stream_content_chunks": chunks}
+    if first and ctoks and ctoks > 1 and t1 > first:
+        res["decode_tokens_per_s"] = round((ctoks - 1) / (t1 - first), 2)
+    return res
+
+
+def cmd_run(a) -> int:
+    key = open(a.key_file, encoding="utf-8").read().strip() if a.key_file else os.environ.get("BENCHGATE_KEY")
+    start = None
+    if a.metrics_url:
+        try:
+            start = fetch_metrics(a.metrics_url)
+        except (OSError, ValueError):
+            start = None
+    out = {"benchgate_version": __version__, "utc_start": dt.datetime.now(dt.timezone.utc).isoformat(),
+           "model": a.model, "gated": bool(a.metrics_url), "max_tokens": a.max_tokens, "runs": []}
+    own = 0.0
+    for words in a.words:
+        for rep in range(a.repeat):
+            row = {"target_words": words, "rep": rep + 1, "utc": dt.datetime.now(dt.timezone.utc).isoformat()}
+            if a.metrics_url:
+                try:
+                    now = fetch_metrics(a.metrics_url)
+                except (OSError, ValueError):
+                    now = None
+                why = busy_reason(now, start, own, a.max_foreign_prompt_tokens)
+                if why:
+                    row.update(status="deferred", reason=why)
+                    out["runs"].append(row)
+                    print("deferred (%d words): %s" % (words, why), file=sys.stderr)
+                    continue
+            try:
+                row.update(one_request(a.base, a.model, make_prompt(words), a.max_tokens, key))
+                row["status"] = "ok"
+                own += row.get("prompt_tokens") or 0
+            except (OSError, ValueError) as e:
+                row.update(status="error", reason=str(e)[:200])
+            out["runs"].append(row)
+            time.sleep(a.pause)
+    with open(a.out, "w", encoding="utf-8") as f:
+        json.dump(out, f, indent=1)
+    ok = sum(1 for r in out["runs"] if r["status"] == "ok")
+    print("%d ok, %d deferred, %d error -> %s" % (ok, sum(r["status"] == "deferred" for r in out["runs"]),
+                                                  sum(r["status"] == "error" for r in out["runs"]), a.out))
+    return 0 if ok else 1
+
+
+def cmd_summarize(a) -> int:
+    w = csv.writer(sys.stdout, lineterminator="\n")
+    w.writerow(["model", "target_words", "prompt_tokens", "completion_tokens", "ttft_s", "decode_tokens_per_s", "e2e_s", "utc"])
+    for p in a.files:
+        d = json.load(open(p, encoding="utf-8"))
+        for r in d["runs"]:
+            if r.get("status") == "ok":
+                w.writerow([d["model"], r["target_words"], r.get("prompt_tokens"), r.get("completion_tokens"),
+                            r.get("ttft_s"), r.get("decode_tokens_per_s"), r.get("e2e_s"), r["utc"]])
+    return 0
+
+
+def cmd_counters(a) -> int:
+    if a.report:
+        rows = [json.loads(x) for x in open(a.report, encoding="utf-8") if x.strip()]
+        for p, q in zip(rows, rows[1:]):
+            if q["v"].get(GEN_TOK, 0) < p["v"].get(GEN_TOK, 0):
+                print(q["ts"], "counter reset (engine restarted), skipped")
+                continue
+            sec = q["epoch"] - p["epoch"]
+            d = lambda k: q["v"].get(k, 0) - p["v"].get(k, 0)
+            n = d("vllm:time_to_first_token_seconds_count")
+            ttft = d("vllm:time_to_first_token_seconds_sum") / n if n else float("nan")
+            print(q["ts"], "gen_tok/s=%.2f" % (d(GEN_TOK) / sec), "prompt_tok/s=%.1f" % (d(PROMPT_TOK) / sec),
+                  "req/h=%.0f" % (d("vllm:request_success_total") / sec * 3600), "mean_ttft_s=%.2f" % ttft)
+        return 0
+    m = fetch_metrics(a.metrics_url)
+    rec = {"ts": dt.datetime.now().astimezone().isoformat(timespec="seconds"), "epoch": time.time(),
+           "v": {k: m[k] for k in COUNTER_KEYS if k in m}}
+    with open(a.out, "a", encoding="utf-8") as f:
+        f.write(json.dumps(rec) + "\n")
+    return 0
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(prog="benchgate", description=__doc__.split("\n\n")[0])
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    r = sub.add_parser("run", help="gated single-stream benchmark")
+    r.add_argument("--base", required=True, help="OpenAI-compatible base URL ending in /v1")
+    r.add_argument("--model", required=True)
+    r.add_argument("--metrics-url", help="engine Prometheus /metrics URL; enables the busy gate")
+    r.add_argument("--words", type=int, nargs="+", default=[150, 1500, 6000], help="filler words per prompt")
+    r.add_argument("--max-tokens", type=int, default=256)
+    r.add_argument("--repeat", type=int, default=1)
+    r.add_argument("--pause", type=float, default=2.0, help="seconds between requests")
+    r.add_argument("--max-foreign-prompt-tokens", type=float, default=1500.0)
+    r.add_argument("--key-file", help="file holding a bearer token (or set BENCHGATE_KEY)")
+    r.add_argument("--out", required=True)
+    r.set_defaults(fn=cmd_run)
+    s = sub.add_parser("summarize", help="print CSV rows for run JSON files")
+    s.add_argument("files", nargs="+")
+    s.set_defaults(fn=cmd_summarize)
+    c = sub.add_parser("counters", help="snapshot engine counters, or --report a snapshot file")
+    c.add_argument("--metrics-url")
+    c.add_argument("--out")
+    c.add_argument("--report")
+    c.set_defaults(fn=cmd_counters)
+    ns = ap.parse_args(argv)
+    if ns.cmd == "counters" and not (ns.report or (ns.metrics_url and ns.out)):
+        ap.error("counters needs --report FILE, or --metrics-url and --out")
+    return ns.fn(ns)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
