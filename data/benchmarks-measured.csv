@@ -1,0 +1,13 @@
+run_file,model,target_words,docs,prompt_tokens,completion_tokens,ttft_s,decode_tokens_per_s,e2e_s,utc
+bench-raw.json,genesis-qwen,150,,275,256,0.098,81.2,3.238,2026-12-03T20:10:31.518144+00:00
+bench-raw.json,genesis-qwen,1500,,2351,256,0.413,76.08,3.765,2026-12-03T20:10:42.286736+00:00
+bench-raw.json,genesis-qwen,6000,,9274,256,1.917,66.38,5.758,2026-12-03T20:11:45.065981+00:00
+bench-raw-part2.json,genesis-mimo,150,,272,256,0.119,34.42,7.528,2026-12-03T20:16:06.766652+00:00
+bench-raw-part2.json,genesis-mimo,1500,,2348,256,0.171,79.4,3.382,2026-12-03T20:16:42.161013+00:00
+bench-raw-part3.json,genesis-mimo,6000,,9272,256,0.674,78.97,3.904,2026-12-03T20:20:32.458129+00:00
+bench-raw-part3.json,genesis-embed,150,,288,,,,2.052,2026-12-03T20:20:41.513819+00:00
+bench-raw-part3.json,genesis-embed,1500,,2572,,,,5.554,2026-12-03T20:21:49.088340+00:00
+bench-raw-part3.json,genesis-embed,6000,,10188,,,,36.641,2026-12-03T20:23:17.748713+00:00
+bench-raw-part3.json,genesis-rerank,100,3,837,,,,0.98,2026-12-03T20:23:40.748825+00:00
+bench-raw-part3.json,genesis-rerank,1000,3,5403,,,,4.365,2026-12-03T20:23:47.115813+00:00
+bench-raw-part3.json,genesis-rerank,3000,3,15555,,,,20.518,2026-12-03T20:24:09.635008+00:00

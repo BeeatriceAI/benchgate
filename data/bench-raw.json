@@ -1,0 +1,163 @@
+{
+ "utc_start": "2026-12-03T20:10:26.277008+00:00",
+ "gateway": "LAN gateway /v1 (host omitted)",
+ "method": "one request at a time, streaming, max_tokens 256, temperature 0, unique nonce at the prompt start to defeat the prefix cache, neutral NATO-alphabet filler; ttft = first streamed content/reasoning delta; decode tok/s = (completion_tokens-1)/(end-first token)",
+ "preflight": {
+  "sample_age_s": 51,
+  "running_plus_waiting": 0.0,
+  "foreign_prompt_tokens_since_start": {
+   "qwen": 0.0,
+   "mimo": 0.0
+  },
+  "gpu0_util_sample": 1.0,
+  "busy": false
+ },
+ "runs": [
+  {
+   "ttft_s": 0.098,
+   "e2e_s": 3.238,
+   "prompt_tokens": 275,
+   "completion_tokens": 256,
+   "cached_prompt_tokens": null,
+   "decode_tokens_per_s": 81.2,
+   "stream_content_chunks": 115,
+   "model": "genesis-qwen",
+   "target_words": 150,
+   "status": "ok",
+   "preflight": {
+    "sample_age_s": 53,
+    "running_plus_waiting": 0.0,
+    "foreign_prompt_tokens_since_start": {
+     "qwen": 0.0,
+     "mimo": 0.0
+    },
+    "gpu0_util_sample": 1.0,
+    "busy": false
+   },
+   "utc": "2026-12-03T20:10:31.518144+00:00"
+  },
+  {
+   "ttft_s": 0.413,
+   "e2e_s": 3.765,
+   "prompt_tokens": 2351,
+   "completion_tokens": 256,
+   "cached_prompt_tokens": null,
+   "decode_tokens_per_s": 76.08,
+   "stream_content_chunks": 116,
+   "model": "genesis-qwen",
+   "target_words": 1500,
+   "status": "ok",
+   "preflight": {
+    "sample_age_s": 3,
+    "running_plus_waiting": 0.0,
+    "foreign_prompt_tokens_since_start": {
+     "qwen": 0.0,
+     "mimo": 0.0
+    },
+    "gpu0_util_sample": 1.0,
+    "busy": false
+   },
+   "utc": "2026-12-03T20:10:42.286736+00:00"
+  },
+  {
+   "ttft_s": 1.917,
+   "e2e_s": 5.758,
+   "prompt_tokens": 9274,
+   "completion_tokens": 256,
+   "cached_prompt_tokens": null,
+   "decode_tokens_per_s": 66.38,
+   "stream_content_chunks": 112,
+   "model": "genesis-qwen",
+   "target_words": 6000,
+   "status": "ok",
+   "preflight": {
+    "sample_age_s": 4,
+    "running_plus_waiting": 0.0,
+    "foreign_prompt_tokens_since_start": {
+     "qwen": 627.0,
+     "mimo": 0.0
+    },
+    "gpu0_util_sample": 3.0,
+    "busy": false
+   },
+   "utc": "2026-12-03T20:11:45.065981+00:00"
+  },
+  {
+   "model": "genesis-mimo",
+   "target_words": 150,
+   "status": "deferred: consumer active",
+   "preflight": {
+    "sample_age_s": 1,
+    "running_plus_waiting": 1.0,
+    "foreign_prompt_tokens_since_start": {
+     "qwen": 35526.0,
+     "mimo": 905.0
+    },
+    "gpu0_util_sample": 99.0,
+    "busy": true
+   }
+  },
+  {
+   "model": "genesis-mimo",
+   "target_words": 1500,
+   "status": "deferred: consumer active",
+   "preflight": {
+    "sample_age_s": 3,
+    "running_plus_waiting": 1.0,
+    "foreign_prompt_tokens_since_start": {
+     "qwen": 35526.0,
+     "mimo": 905.0
+    },
+    "gpu0_util_sample": 99.0,
+    "busy": true
+   }
+  },
+  {
+   "model": "genesis-mimo",
+   "target_words": 6000,
+   "status": "deferred: consumer active",
+   "preflight": {
+    "sample_age_s": 5,
+    "running_plus_waiting": 1.0,
+    "foreign_prompt_tokens_since_start": {
+     "qwen": 35526.0,
+     "mimo": 905.0
+    },
+    "gpu0_util_sample": 99.0,
+    "busy": true
+   }
+  },
+  {
+   "model": "genesis-embed",
+   "target_words": 150,
+   "status": "deferred: consumer active"
+  },
+  {
+   "model": "genesis-embed",
+   "target_words": 1500,
+   "status": "deferred: consumer active"
+  },
+  {
+   "model": "genesis-embed",
+   "target_words": 6000,
+   "status": "deferred: consumer active"
+  },
+  {
+   "model": "genesis-rerank",
+   "target_words": 100,
+   "status": "deferred: consumer active"
+  },
+  {
+   "model": "genesis-rerank",
+   "target_words": 1000,
+   "status": "deferred: consumer active"
+  },
+  {
+   "model": "genesis-rerank",
+   "target_words": 3000,
+   "status": "deferred: consumer active"
+  }
+ ],
+ "utc_end": "2026-12-03T20:12:53.097987+00:00",
+ "status": "complete"
+}

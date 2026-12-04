@@ -1,0 +1,110 @@
+{
+ "utc_start": "2026-12-03T20:15:57.235556+00:00",
+ "gateway": "LAN gateway /v1 (host omitted)",
+ "method": "one request at a time, streaming, max_tokens 256, temperature 0, unique nonce at the prompt start to defeat the prefix cache, neutral NATO-alphabet filler; ttft = first streamed content/reasoning delta; decode tok/s = (completion_tokens-1)/(end-first token)",
+ "preflight": {
+  "sample_age_s": 20,
+  "running_plus_waiting": 0.0,
+  "foreign_prompt_tokens_since_start": {
+   "qwen": 0.0,
+   "mimo": 0.0
+  },
+  "gpu0_util_sample": 4.0,
+  "busy": false
+ },
+ "runs": [
+  {
+   "ttft_s": 0.119,
+   "e2e_s": 7.528,
+   "prompt_tokens": 272,
+   "completion_tokens": 256,
+   "cached_prompt_tokens": null,
+   "decode_tokens_per_s": 34.42,
+   "stream_content_chunks": 256,
+   "model": "genesis-mimo",
+   "target_words": 150,
+   "status": "ok",
+   "preflight": {
+    "sample_age_s": 22,
+    "running_plus_waiting": 0.0,
+    "foreign_prompt_tokens_since_start": {
+     "qwen": 0.0,
+     "mimo": 0.0
+    },
+    "gpu0_util_sample": 4.0,
+    "busy": false
+   },
+   "utc": "2026-12-03T20:16:06.766652+00:00"
+  },
+  {
+   "ttft_s": 0.171,
+   "e2e_s": 3.382,
+   "prompt_tokens": 2348,
+   "completion_tokens": 256,
+   "cached_prompt_tokens": null,
+   "decode_tokens_per_s": 79.4,
+   "stream_content_chunks": 256,
+   "model": "genesis-mimo",
+   "target_words": 1500,
+   "status": "ok",
+   "preflight": {
+    "sample_age_s": 1,
+    "running_plus_waiting": 0.0,
+    "foreign_prompt_tokens_since_start": {
+     "qwen": 0.0,
+     "mimo": 0.0
+    },
+    "gpu0_util_sample": 9.0,
+    "busy": false
+   },
+   "utc": "2026-12-03T20:16:42.161013+00:00"
+  },
+  {
+   "model": "genesis-mimo",
+   "target_words": 6000,
+   "status": "deferred: consumer active",
+   "preflight": {
+    "sample_age_s": 2,
+    "running_plus_waiting": 0.0,
+    "foreign_prompt_tokens_since_start": {
+     "qwen": 20073.0,
+     "mimo": 0.0
+    },
+    "gpu0_util_sample": 2.0,
+    "busy": true
+   }
+  },
+  {
+   "model": "genesis-embed",
+   "target_words": 150,
+   "status": "deferred: consumer active"
+  },
+  {
+   "model": "genesis-embed",
+   "target_words": 1500,
+   "status": "deferred: consumer active"
+  },
+  {
+   "model": "genesis-embed",
+   "target_words": 6000,
+   "status": "deferred: consumer active"
+  },
+  {
+   "model": "genesis-rerank",
+   "target_words": 100,
+   "status": "deferred: consumer active"
+  },
+  {
+   "model": "genesis-rerank",
+   "target_words": 1000,
+   "status": "deferred: consumer active"
+  },
+  {
+   "model": "genesis-rerank",
+   "target_words": 3000,
+   "status": "deferred: consumer active"
+  }
+ ],
+ "utc_end": "2026-12-03T20:17:51.191945+00:00",
+ "status": "complete"
+}

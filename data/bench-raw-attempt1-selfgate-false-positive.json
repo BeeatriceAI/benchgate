@@ -1,0 +1,134 @@
+{
+ "utc_start": "2026-12-03T20:09:18.618282+00:00",
+ "gateway": "LAN gateway /v1 (host omitted)",
+ "method": "one request at a time, streaming, max_tokens 256, temperature 0, unique nonce at the prompt start to defeat the prefix cache, neutral NATO-alphabet filler; ttft = first streamed content/reasoning delta; decode tok/s = (completion_tokens-1)/(end-first token)",
+ "preflight": {
+  "sample_age_s": 44,
+  "running_plus_waiting": 0.0,
+  "prompt_tokens_last_2_samples": 627.0,
+  "gpu0_util": 2.0,
+  "busy": false
+ },
+ "runs": [
+  {
+   "ttft_s": 0.104,
+   "e2e_s": 3.296,
+   "prompt_tokens": 274,
+   "completion_tokens": 256,
+   "cached_prompt_tokens": null,
+   "decode_tokens_per_s": 79.9,
+   "stream_content_chunks": 117,
+   "model": "genesis-qwen",
+   "target_words": 150,
+   "status": "ok",
+   "preflight": {
+    "sample_age_s": 48,
+    "running_plus_waiting": 0.0,
+    "prompt_tokens_last_2_samples": 627.0,
+    "gpu0_util": 2.0,
+    "busy": false
+   },
+   "utc": "2026-12-03T20:09:25.918343+00:00"
+  },
+  {
+   "ttft_s": 0.426,
+   "e2e_s": 3.822,
+   "prompt_tokens": 2350,
+   "completion_tokens": 256,
+   "cached_prompt_tokens": null,
+   "decode_tokens_per_s": 75.09,
+   "stream_content_chunks": 116,
+   "model": "genesis-qwen",
+   "target_words": 1500,
+   "status": "ok",
+   "preflight": {
+    "sample_age_s": 55,
+    "running_plus_waiting": 0.0,
+    "prompt_tokens_last_2_samples": 627.0,
+    "gpu0_util": 2.0,
+    "busy": false
+   },
+   "utc": "2026-12-03T20:09:33.751947+00:00"
+  },
+  {
+   "model": "genesis-qwen",
+   "target_words": 6000,
+   "status": "deferred: consumer active",
+   "preflight": {
+    "sample_age_s": 2,
+    "running_plus_waiting": 0.0,
+    "prompt_tokens_last_2_samples": 3251.0,
+    "gpu0_util": 1.0,
+    "busy": true
+   }
+  },
+  {
+   "model": "genesis-mimo",
+   "target_words": 150,
+   "status": "deferred: consumer active",
+   "preflight": {
+    "sample_age_s": 6,
+    "running_plus_waiting": 0.0,
+    "prompt_tokens_last_2_samples": 3251.0,
+    "gpu0_util": 1.0,
+    "busy": true
+   }
+  },
+  {
+   "model": "genesis-mimo",
+   "target_words": 1500,
+   "status": "deferred: consumer active",
+   "preflight": {
+    "sample_age_s": 10,
+    "running_plus_waiting": 0.0,
+    "prompt_tokens_last_2_samples": 3251.0,
+    "gpu0_util": 1.0,
+    "busy": true
+   }
+  },
+  {
+   "model": "genesis-mimo",
+   "target_words": 6000,
+   "status": "deferred: consumer active",
+   "preflight": {
+    "sample_age_s": 14,
+    "running_plus_waiting": 0.0,
+    "prompt_tokens_last_2_samples": 3251.0,
+    "gpu0_util": 1.0,
+    "busy": true
+   }
+  },
+  {
+   "model": "genesis-embed",
+   "target_words": 150,
+   "status": "deferred: consumer active"
+  },
+  {
+   "model": "genesis-embed",
+   "target_words": 1500,
+   "status": "deferred: consumer active"
+  },
+  {
+   "model": "genesis-embed",
+   "target_words": 6000,
+   "status": "deferred: consumer active"
+  },
+  {
+   "model": "genesis-rerank",
+   "target_words": 100,
+   "status": "deferred: consumer active"
+  },
+  {
+   "model": "genesis-rerank",
+   "target_words": 1000,
+   "status": "deferred: consumer active"
+  },
+  {
+   "model": "genesis-rerank",
+   "target_words": 3000,
+   "status": "deferred: consumer active"
+  }
+ ],
+ "utc_end": "2026-12-03T20:10:07.769720+00:00",
+ "status": "complete"
+}
