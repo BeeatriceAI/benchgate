@@ -1,0 +1,105 @@
+{
+ "utc_start": "2026-12-03T20:20:26.551046+00:00",
+ "gateway": "LAN gateway /v1 (host omitted)",
+ "method": "one request at a time, streaming, max_tokens 256, temperature 0, unique nonce at the prompt start to defeat the prefix cache, neutral NATO-alphabet filler; ttft = first streamed content/reasoning delta; decode tok/s = (completion_tokens-1)/(end-first token)",
+ "preflight": {
+  "sample_age_s": 49,
+  "running_plus_waiting": 0.0,
+  "foreign_prompt_tokens_since_start": {
+   "qwen": 0.0,
+   "mimo": 0.0
+  },
+  "gpu0_util_sample": 7.0,
+  "busy": false
+ },
+ "runs": [
+  {
+   "ttft_s": 0.674,
+   "e2e_s": 3.904,
+   "prompt_tokens": 9272,
+   "completion_tokens": 256,
+   "cached_prompt_tokens": null,
+   "decode_tokens_per_s": 78.97,
+   "stream_content_chunks": 256,
+   "model": "genesis-mimo",
+   "target_words": 6000,
+   "status": "ok",
+   "preflight": {
+    "sample_age_s": 51,
+    "running_plus_waiting": 0.0,
+    "foreign_prompt_tokens_since_start": {
+     "qwen": 0.0,
+     "mimo": 0.0
+    },
+    "gpu0_util_sample": 7.0,
+    "busy": false
+   },
+   "utc": "2026-12-03T20:20:32.458129+00:00"
+  },
+  {
+   "model": "genesis-embed",
+   "target_words": 150,
+   "status": "ok",
+   "latency_s": 2.052,
+   "prompt_tokens": 288,
+   "dims": 2560,
+   "utc": "2026-12-03T20:20:41.513819+00:00"
+  },
+  {
+   "model": "genesis-embed",
+   "target_words": 1500,
+   "status": "ok",
+   "latency_s": 5.554,
+   "prompt_tokens": 2572,
+   "dims": 2560,
+   "utc": "2026-12-03T20:21:49.088340+00:00"
+  },
+  {
+   "model": "genesis-embed",
+   "target_words": 6000,
+   "status": "ok",
+   "latency_s": 36.641,
+   "prompt_tokens": 10188,
+   "dims": 2560,
+   "utc": "2026-12-03T20:23:17.748713+00:00"
+  },
+  {
+   "model": "genesis-rerank",
+   "target_words_per_doc": 100,
+   "docs": 3,
+   "status": "ok",
+   "latency_s": 0.98,
+   "usage": {
+    "prompt_tokens": 837,
+    "total_tokens": 837
+   },
+   "utc": "2026-12-03T20:23:40.748825+00:00"
+  },
+  {
+   "model": "genesis-rerank",
+   "target_words_per_doc": 1000,
+   "docs": 3,
+   "status": "ok",
+   "latency_s": 4.365,
+   "usage": {
+    "prompt_tokens": 5403,
+    "total_tokens": 5403
+   },
+   "utc": "2026-12-03T20:23:47.115813+00:00"
+  },
+  {
+   "model": "genesis-rerank",
+   "target_words_per_doc": 3000,
+   "docs": 3,
+   "status": "ok",
+   "latency_s": 20.518,
+   "usage": {
+    "prompt_tokens": 15555,
+    "total_tokens": 15555
+   },
+   "utc": "2026-12-03T20:24:09.635008+00:00"
+  }
+ ],
+ "utc_end": "2026-12-03T20:24:09.635060+00:00",
+ "status": "complete"
+}
