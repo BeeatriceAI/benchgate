@@ -1,5 +1,7 @@
 # benchgate
 
+> **Work in progress.** Version 0.1.0. The gate and tests work as described below, but this repository has no real-server results of its own yet, and the gate has a known blind spot for other engines' metric names (see the matrix below). Treat it as a careful draft.
+
 A single-stream latency and decode-speed benchmark for any OpenAI-compatible chat endpoint that **refuses to run while real users are on the server**. Built for home labs and small teams where the benchmark box is also the production box.
 
 ## Problem
@@ -26,7 +28,80 @@ python benchgate.py counters --metrics-url http://127.0.0.1:8000/metrics --out c
 python benchgate.py counters --report counters.jsonl
 ```
 
-Try it with no GPU: `python examples/fake_server.py 8765` in one terminal (add `busy` to see the gate defer), then run the command above against `http://127.0.0.1:8765`. The fake server returns synthetic tokens; its numbers mean nothing.
+## Smoke test with no GPU (two terminals)
+
+The fake server returns synthetic tokens; its numbers mean nothing. The output below was produced on 2026-12-16 with Python 3.14.4 on Windows (the same commands work on POSIX with `python3`), from the repository root.
+
+**Idle case.** Terminal 1:
+
+```
+python -I -B examples/fake_server.py 8765
+```
+
+Terminal 2:
+
+```
+python -I -B benchgate.py run --base http://127.0.0.1:8765/v1 --model fake-model --metrics-url http://127.0.0.1:8765/metrics --words 150 --pause 0 --out idle.json
+```
+
+Expected (exit code 0):
+
+```
+1 ok, 0 deferred, 0 error -> idle.json
+```
+
+`python -I -B benchgate.py summarize idle.json` then prints one CSV row. Timings vary from run to run and are synthetic; this is what one run printed:
+
+```
+model,target_words,prompt_tokens,completion_tokens,ttft_s,decode_tokens_per_s,e2e_s,utc
+fake-model,150,100,20,0.051,172.38,0.161,2026-12-16T11:54:24.227287+00:00
+```
+
+**Deferred case.** Stop the first server (Ctrl+C), then Terminal 1:
+
+```
+python -I -B examples/fake_server.py 8766 busy
+```
+
+Terminal 2:
+
+```
+python -I -B benchgate.py run --base http://127.0.0.1:8766/v1 --model fake-model --metrics-url http://127.0.0.1:8766/metrics --words 150 --pause 0 --out busy.json
+```
+
+Expected (exit code 1; the first line goes to stderr, the second to stdout):
+
+```
+deferred (150 words): 3 request(s) running or waiting
+0 ok, 1 deferred, 0 error -> busy.json
+```
+
+`busy.json` then holds one run with `"status": "deferred"` and `"reason": "3 request(s) running or waiting"`, and no timings.
+
+## Fail-closed matrix: what the gate does when the metrics page is wrong
+
+The gate reads fixed vLLM metric names (`vllm:num_requests_running`, `vllm:num_requests_waiting`, `vllm:prompt_tokens_total`). Each row below was run on 2026-12-16 with the same command as above (`--words 150`), changing only what `/metrics` served. Only the first two rows come from `fake_server.py`; the rest used a throwaway local server that serves a fixed page.
+
+| What `/metrics` serves | Result | Fails closed? |
+|---|---|---|
+| vLLM names, 0 running, 0 waiting | `1 ok, 0 deferred, 0 error` | n/a (idle, correct) |
+| vLLM names, 3 running | deferred: `3 request(s) running or waiting` | yes |
+| Nothing listening at the metrics URL | deferred: `metrics unreadable (fail closed)` | yes |
+| Page reachable but not Prometheus text (an HTML error page) | deferred: `metrics unreadable (fail closed)` | yes |
+| Page reachable but empty | deferred: `metrics unreadable (fail closed)` | yes |
+| Another engine's names only (for example `sglang:num_running_reqs 5`) | `1 ok, 0 deferred, 0 error` | **no** |
+| vLLM names, but the running metric renamed (waiting and token counters still present) | `1 ok, 0 deferred, 0 error` | **no** |
+| No `--metrics-url` at all | runs; the output JSON says `"gated": false` | **no** (gate is off by design) |
+
+The two bold rows are the blind spot: the gate treats a metric it cannot find as zero, so a readable page with the wrong names looks idle even when real users are on the server. "Metrics unreadable" only covers a missing, unreachable or non-Prometheus page. `"gated": true` in the output JSON means a metrics URL was given, not that the names matched.
+
+Until the gate is changed to refuse when the running and waiting metrics are absent, do this before trusting a run on a real server:
+
+```
+curl -s http://HOST:PORT/metrics | grep -E "^vllm:num_requests_(running|waiting)"
+```
+
+Both lines must print. If they do not, adapt the constants at the top of `benchgate.py` first, or do not use the gate's result as proof of an idle server.
 
 Tests: `python -I -B -m unittest discover -s tests` (6 tests: metrics parsing, gate logic, nonce uniqueness, idle run, busy server defers everything, unreadable metrics fail closed).
 
@@ -38,7 +113,7 @@ To be filled by running benchgate. This repository does not publish a results ta
 
 ## Limits
 
-- Gate knows vLLM's metric names; other engines need the names changed (constants at top of the file).
+- Gate knows vLLM's metric names; other engines need the names changed (constants at top of the file). A readable page with different names is not detected and looks idle: see the fail-closed matrix.
 - Single stream only: it does not measure aggregate throughput under concurrency.
 - Wall-clock, client-side numbers: gateway and network are inside TTFT.
 
