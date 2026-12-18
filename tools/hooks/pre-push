@@ -1,0 +1,7 @@
+#!/bin/sh
+# git pre-push hook: refuse to push commits whose author/committer email is not a GitHub noreply address.
+# Install: cp tools/hooks/pre-push .git/hooks/pre-push && chmod +x .git/hooks/pre-push
+# Needs python (3.8+) on PATH; standard library only.
+root=$(git rev-parse --show-toplevel) || exit 0
+py=$(command -v python3 || command -v python) || { echo "pre-push: python not found, skipping email check" >&2; exit 0; }
+exec "$py" "$root/tools/commit_email_check.py" --pre-push "$root"

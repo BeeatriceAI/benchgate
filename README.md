@@ -134,3 +134,7 @@ Existing tools do things we do not: vLLM's `benchmark_serving`, GuideLLM (Red Ha
 ## License
 
 Apache-2.0. The data files are our own measurements. If you republish numbers from models whose licences require attribution, check each model's licence. See `HOW-THIS-IS-MADE.md`.
+
+## Commit-email guard
+
+`tools/commit_email_check.py` (standard library only) fails CI if a commit author, committer or tagger email is not a GitHub noreply address; the few exceptions are listed in `.commit-email-allow`. Local guard: `cp tools/hooks/pre-push .git/hooks/pre-push`.
