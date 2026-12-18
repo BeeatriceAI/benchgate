@@ -1,6 +1,6 @@
 # benchgate
 
-> **Work in progress.** Version 0.1.0. The gate and tests work as described below, but this repository has no real-server results of its own yet, and the gate has a known blind spot for other engines' metric names (see the matrix below). Treat it as a careful draft.
+> **Work in progress.** Version 0.1.0. The gate and tests work as described below, but this repository has no real-server results of its own yet (see Results), and the gate has a known blind spot for other engines' metric names (see the matrix below). Treat it as a careful draft.
 
 A single-stream latency and decode-speed benchmark for any OpenAI-compatible chat endpoint that **refuses to run while real users are on the server**. Built for home labs and small teams where the benchmark box is also the production box.
 
@@ -30,7 +30,7 @@ python benchgate.py counters --report counters.jsonl
 
 ## Smoke test with no GPU (two terminals)
 
-The fake server returns synthetic tokens; its numbers mean nothing. The output below was produced on 2026-12-16 with Python 3.14.4 on Windows (the same commands work on POSIX with `python3`), from the repository root.
+The fake server returns synthetic tokens; its numbers mean nothing. The idle-case output below was produced on 2026-12-18 with Python 3.14.4 on Windows (the same commands work on POSIX with `python3`), from the repository root.
 
 **Idle case.** Terminal 1:
 
@@ -54,7 +54,7 @@ Expected (exit code 0):
 
 ```
 model,target_words,prompt_tokens,completion_tokens,ttft_s,decode_tokens_per_s,e2e_s,utc
-fake-model,150,100,20,0.051,172.38,0.161,2026-12-16T11:54:24.227287+00:00
+fake-model,150,100,20,0.051,177.05,0.158,2026-12-18T16:33:05.433949+00:00
 ```
 
 **Deferred case.** Stop the first server (Ctrl+C), then Terminal 1:
@@ -105,9 +105,19 @@ Both lines must print. If they do not, adapt the constants at the top of `benchg
 
 Tests: `python -I -B -m unittest discover -s tests` (6 tests: metrics parsing, gate logic, nonce uniqueness, idle run, busy server defers everything, unreadable metrics fail closed).
 
-## Measured results
+## Results
 
-To be filled by running benchgate. This repository does not publish a results table: no number here has been produced by `benchgate.py` against a real server yet.
+**No real-server result yet.** A benchmark of the published Qwen4 quant needs a llama.cpp or vLLM server that is idle and exposes metrics, and none was available for an unattended run on 2026-12-18. So this repository publishes no measured table and no chart: a chart of synthetic numbers would be misleading.
+
+What is here instead is a labelled **fixture** run, kept as a sample of the output format only:
+
+- `results/FIXTURE-idle-run.json` and `results/FIXTURE-idle-run.csv`: one request against `examples/fake_server.py` on 2026-12-18 (1 ok, 0 deferred, 0 error; 100 prompt tokens, 20 completion tokens, TTFT 0.051 s, 177.05 decode tokens/s, 0.158 s end to end). The server returns synthetic tokens, so these figures say nothing about any model or GPU.
+- Reproduce the fixture: the idle-case commands in the smoke test below.
+- Consistency check: `python -I -B tools/check_readme_numbers.py` asserts that the fixture numbers quoted here match the saved files.
+
+Limits: one request, a fake server, no variance. Real results will be added as `results/RUN-<date>.json` plus `results/RECEIPT.md` (command line, benchgate commit, engine version, hardware class, timestamp).
+
+## Earlier raw data
 
 `data/` holds raw files from an earlier one-off script that used the same method (single stream, gated, 256 max tokens, temperature 0, taken 2026-12-03 on one home server). They are provided as raw evidence only: one sample per cell, no repeats, no variance, and they are not benchgate output. Do not quote them as benchgate results. `data/benchmarks-measured.csv` lists them with caveats, including an unexplained slow first request.
 
