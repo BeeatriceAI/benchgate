@@ -1,0 +1,21 @@
+{
+ "benchgate_version": "0.1.0",
+ "utc_start": "2026-12-18T16:33:05.433940+00:00",
+ "model": "fake-model",
+ "gated": true,
+ "max_tokens": 256,
+ "runs": [
+  {
+   "target_words": 150,
+   "rep": 1,
+   "utc": "2026-12-18T16:33:05.433949+00:00",
+   "ttft_s": 0.051,
+   "e2e_s": 0.158,
+   "prompt_tokens": 100,
+   "completion_tokens": 20,
+   "stream_content_chunks": 20,
+   "decode_tokens_per_s": 177.05,
+   "status": "ok"
+  }
+ ]
+}
