@@ -1,8 +1,22 @@
 # benchgate
 
-> **Work in progress.** Version 0.1.0. The gate and tests work as described below, but this repository has no real-server results of its own yet (see Results), and the gate has a known blind spot for other engines' metric names (see the matrix below). Treat it as a careful draft.
+[![tests](https://github.com/BeeatriceAI/benchgate/actions/workflows/tests.yml/badge.svg)](https://github.com/BeeatriceAI/benchgate/actions/workflows/tests.yml)
+[![licence](https://img.shields.io/github/license/BeeatriceAI/benchgate)](LICENSE)
 
-A single-stream latency and decode-speed benchmark for any OpenAI-compatible chat endpoint that **refuses to run while real users are on the server**. Built for home labs and small teams where the benchmark box is also the production box.
+benchgate measures how long a chat server takes to start replying and how quickly it generates text. It tests one request at a time against an OpenAI-compatible chat endpoint.
+
+It is designed for home labs and small teams that share a server between testing and everyday work. It understands the metrics from vLLM and llama.cpp and defers the benchmark when the server is already handling requests.
+
+## In 30 seconds, no GPU needed
+When people use the same machine you want to test, a benchmark can slow their work and give you misleading results. benchgate reads the server's own metrics before and after each request. If the server is busy or its metrics are unreadable or unfamiliar, it sends no benchmark request. The example below runs without a GPU.
+
+```console
+$ python examples/try_it.py
+idle server: exit 0, ok, first token after ... s, ... tokens/s
+busy server: exit 1, deferred, 3 request(s) running or waiting
+```
+
+This runs benchgate against a fake server (synthetic tokens, so the timings mean nothing): once idle, once with 3 requests running. The test suite runs the same command.
 
 ## Problem
 
@@ -10,7 +24,8 @@ Benchmark tools assume a dedicated server. On a shared one, a benchmark steals G
 
 ## Design
 
-- **Busy gate** (before every request): read the engine's Prometheus `/metrics` (vLLM metric names) and defer the request if requests are running or waiting, if other clients' prompt tokens grew by more than a threshold since the start (our own tokens are subtracted), or if the metrics page cannot be read (fail closed). Deferred requests are recorded with a reason and never counted as results.
+- **Busy gate** (before every request): read the engine's Prometheus `/metrics` (vLLM or llama.cpp metric names) and defer the request if requests are running or waiting, if other clients' prompt tokens grew by more than a threshold since the start (our own tokens are subtracted), or if the metrics page cannot be read or lacks the running and waiting numbers (fail closed). Deferred requests are recorded with a reason and never counted as results.
+- **Check after every request:** the row is marked `contaminated` and not counted if requests are still running or waiting, if other clients' prompt tokens grew past the threshold, if the token counter fell (engine restart) or disappeared, or if the metrics page is gone. One running request gets `--settle` seconds (default 3) to disappear, because it can be our own.
 - **Prefix-cache defeat:** every prompt starts with a random nonce, so prefill cost is real.
 - **One request at a time**, streaming. TTFT = request start to first streamed content/reasoning delta (includes gateway, TLS, queue, prefill). Decode tokens/s = (completion_tokens - 1) / (end - first token), tokens as reported by the server.
 - **No prompt or response text is stored.** Bearer token from a file or `BENCHGATE_KEY`, never printed.
@@ -18,7 +33,11 @@ Benchmark tools assume a dedicated server. On a shared one, a benchmark steals G
 
 ## Install and use
 
-Python 3.9+, no dependencies.
+```
+pip install git+https://github.com/BeeatriceAI/benchgate
+```
+
+Or copy `benchgate.py`: one file, Python 3.9 or newer, no dependencies.
 
 ```
 python benchgate.py run --base http://127.0.0.1:8000/v1 --model my-model \
@@ -28,9 +47,16 @@ python benchgate.py counters --metrics-url http://127.0.0.1:8000/metrics --out c
 python benchgate.py counters --report counters.jsonl
 ```
 
+| Engine | Start it with | Running / waiting / prompt tokens |
+|---|---|---|
+| vLLM | metrics are on by default | `vllm:num_requests_running` / `vllm:num_requests_waiting` / `vllm:prompt_tokens_total` |
+| llama.cpp `llama-server` | `--metrics` | `llamacpp:requests_processing` / `llamacpp:requests_deferred` / `llamacpp:prompt_tokens_total` |
+
+Another engine: add its three names to `ENGINES` in `benchgate.py`. The `counters` command reads vLLM names only.
+
 ## Smoke test with no GPU (two terminals)
 
-The fake server returns synthetic tokens; its numbers mean nothing. The idle-case output below was produced on 2026-12-18 with Python 3.14.4 on Windows (the same commands work on POSIX with `python3`), from the repository root.
+The fake server returns synthetic tokens; its numbers mean nothing. The summary line below is from version 0.2.0; the CSV row was produced on 2026-12-18 with Python 3.14.4 on Windows (the same commands work on POSIX with `python3`), from the repository root.
 
 **Idle case.** Terminal 1:
 
@@ -47,7 +73,7 @@ python -I -B benchgate.py run --base http://127.0.0.1:8765/v1 --model fake-model
 Expected (exit code 0):
 
 ```
-1 ok, 0 deferred, 0 error -> idle.json
+1 ok, 0 deferred, 0 contaminated, 0 error -> idle.json
 ```
 
 `python -I -B benchgate.py summarize idle.json` then prints one CSV row. Timings vary from run to run and are synthetic; this is what one run printed:
@@ -73,37 +99,30 @@ Expected (exit code 1; the first line goes to stderr, the second to stdout):
 
 ```
 deferred (150 words): 3 request(s) running or waiting
-0 ok, 1 deferred, 0 error -> busy.json
+0 ok, 1 deferred, 0 contaminated, 0 error -> busy.json
 ```
 
 `busy.json` then holds one run with `"status": "deferred"` and `"reason": "3 request(s) running or waiting"`, and no timings.
 
 ## Fail-closed matrix: what the gate does when the metrics page is wrong
 
-The gate reads fixed vLLM metric names (`vllm:num_requests_running`, `vllm:num_requests_waiting`, `vllm:prompt_tokens_total`). Each row below was run on 2026-12-16 with the same command as above (`--words 150`), changing only what `/metrics` served. Only the first two rows come from `fake_server.py`; the rest used a throwaway local server that serves a fixed page.
+Each reason is the tool's own text (version 0.2.0, 2026-12-22). Every row is a test in `tests/`.
 
-| What `/metrics` serves | Result | Fails closed? |
+| What `/metrics` serves | Result | Request sent? |
 |---|---|---|
-| vLLM names, 0 running, 0 waiting | `1 ok, 0 deferred, 0 error` | n/a (idle, correct) |
-| vLLM names, 3 running | deferred: `3 request(s) running or waiting` | yes |
-| Nothing listening at the metrics URL | deferred: `metrics unreadable (fail closed)` | yes |
-| Page reachable but not Prometheus text (an HTML error page) | deferred: `metrics unreadable (fail closed)` | yes |
-| Page reachable but empty | deferred: `metrics unreadable (fail closed)` | yes |
-| Another engine's names only (for example `sglang:num_running_reqs 5`) | `1 ok, 0 deferred, 0 error` | **no** |
-| vLLM names, but the running metric renamed (waiting and token counters still present) | `1 ok, 0 deferred, 0 error` | **no** |
-| No `--metrics-url` at all | runs; the output JSON says `"gated": false` | **no** (gate is off by design) |
+| vLLM or llama.cpp names, 0 running, 0 waiting | ok | yes |
+| vLLM names, 3 running | deferred: `3 request(s) running or waiting` | no |
+| Nothing listening, an error page, or an empty page | deferred: `metrics unreadable (fail closed)` | no |
+| Another engine's names only | deferred: `no running and waiting metrics of a known engine (vllm, llama.cpp) on the page (fail closed)` | no |
+| vLLM names, but running or waiting is missing | same reason as above | no |
+| Running or waiting is `NaN` | deferred: `running/waiting metrics are not finite numbers (fail closed)` | no |
+| Idle before, other clients' tokens grew during the request | contaminated: `other clients sent N prompt tokens since start` | yes, not counted |
+| Idle before, requests running or waiting after | contaminated: `8 request(s) running and 4 waiting after the request` | yes, not counted |
+| Token counter lower than before (engine restart) | contaminated: `prompt token counter fell during the request (engine restarted?)`; the next request starts from the new value | yes, not counted |
+| Idle before, page gone after | contaminated: `metrics unreadable after the request` | yes, not counted |
+| No `--metrics-url` | runs; the output JSON says `"gated": false` | yes, gate off by design |
 
-The two bold rows are the blind spot: the gate treats a metric it cannot find as zero, so a readable page with the wrong names looks idle even when real users are on the server. "Metrics unreadable" only covers a missing, unreachable or non-Prometheus page. `"gated": true` in the output JSON means a metrics URL was given, not that the names matched.
-
-Until the gate is changed to refuse when the running and waiting metrics are absent, do this before trusting a run on a real server:
-
-```
-curl -s http://HOST:PORT/metrics | grep -E "^vllm:num_requests_(running|waiting)"
-```
-
-Both lines must print. If they do not, adapt the constants at the top of `benchgate.py` first, or do not use the gate's result as proof of an idle server.
-
-Tests: `python -I -B -m unittest discover -s tests` (6 tests: metrics parsing, gate logic, nonce uniqueness, idle run, busy server defers everything, unreadable metrics fail closed).
+Tests: `python -m unittest discover -s tests`. CI runs the tests on Linux (Python 3.9, 3.12, 3.14) and Windows (3.12).
 
 ## Results
 
@@ -112,7 +131,7 @@ Tests: `python -I -B -m unittest discover -s tests` (6 tests: metrics parsing, g
 What is here instead is a labelled **fixture** run, kept as a sample of the output format only:
 
 - `results/FIXTURE-idle-run.json` and `results/FIXTURE-idle-run.csv`: one request against `examples/fake_server.py` on 2026-12-18 (1 ok, 0 deferred, 0 error; 100 prompt tokens, 20 completion tokens, TTFT 0.051 s, 177.05 decode tokens/s, 0.158 s end to end). The server returns synthetic tokens, so these figures say nothing about any model or GPU.
-- Reproduce the fixture: the idle-case commands in the smoke test below.
+- Reproduce the fixture: the idle-case commands in the smoke test above.
 - Consistency check: `python -I -B tools/check_readme_numbers.py` asserts that the fixture numbers quoted here match the saved files.
 
 Limits: one request, a fake server, no variance. Real results will be added as `results/RUN-<date>.json` plus `results/RECEIPT.md` (command line, benchgate commit, engine version, hardware class, timestamp).
@@ -123,7 +142,8 @@ Limits: one request, a fake server, no variance. Real results will be added as `
 
 ## Limits
 
-- Gate knows vLLM's metric names; other engines need the names changed (constants at top of the file). A readable page with different names is not detected and looks idle: see the fail-closed matrix.
+- The llama.cpp names come from its server documentation (read 2026-12-22) and are tested against synthetic pages, not yet against a live llama.cpp server.
+- A short request by someone else that starts after the check before our request and is finished at the check after it (or within the `--settle` seconds, if it is the only one) is not noticed when it stays under the token threshold (default 1,500 prompt tokens). If the engine publishes no prompt token counter, only running and waiting requests are checked.
 - Single stream only: it does not measure aggregate throughput under concurrency.
 - Wall-clock, client-side numbers: gateway and network are inside TTFT.
 

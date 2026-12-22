@@ -8,9 +8,12 @@ Standard library only. Subcommands:
 
 The gate (see `busy_reason`) reads the engine's /metrics page before every
 request and defers the request when requests are running or waiting, when
-other clients' prompt tokens grew during the run, or when the metrics sample
-cannot be read (fail closed). A deferred request is recorded, never silently
-dropped, and is not counted as a result.
+other clients' prompt tokens grew during the run, or when the metrics page
+cannot be read or lacks the engine's running/waiting numbers (fail closed).
+It reads the page again after each request: if requests are still running or
+waiting, if other clients' tokens grew, or if the token counter fell (engine
+restart), the row is "contaminated". Deferred and contaminated rows are
+recorded, never silently dropped, and are not counted as results.
 
 Method notes: each prompt starts with a random nonce so prefix caching cannot
 hide prefill cost; TTFT is request start to first streamed content or reasoning
@@ -23,7 +26,9 @@ from __future__ import annotations
 import argparse
 import csv
 import datetime as dt
+import http.client
 import json
+import math
 import os
 import re
 import sys
@@ -32,17 +37,22 @@ import urllib.error
 import urllib.request
 import uuid
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 WORDS = ("alfa bravo charlie delta echo foxtrot golf hotel india juliet kilo lima mike "
          "november oscar papa quebec romeo sierra tango uniform victor whiskey xray "
          "yankee zulu").split()
 RUNNING = "vllm:num_requests_running"
 WAITING = "vllm:num_requests_waiting"
 PROMPT_TOK = "vllm:prompt_tokens_total"
+# engine: (running, waiting, prompt token counter)
+ENGINES = {"vllm": (RUNNING, WAITING, PROMPT_TOK),
+           "llama.cpp": ("llamacpp:requests_processing", "llamacpp:requests_deferred", "llamacpp:prompt_tokens_total")}
+NET_ERRORS = (OSError, ValueError, http.client.HTTPException)
 GEN_TOK = "vllm:generation_tokens_total"
 COUNTER_KEYS = [PROMPT_TOK, GEN_TOK, "vllm:request_success_total",
                 "vllm:time_to_first_token_seconds_sum", "vllm:time_to_first_token_seconds_count"]
-_LINE = re.compile(r"^([a-zA-Z_:][a-zA-Z0-9_:]*)(\{[^}]*\})?\s+([0-9.eE+\-]+|NaN|\+Inf)$")
+# name, optional {labels} (a quoted value may hold any character), value, optional timestamp
+_LINE = re.compile(r'^([a-zA-Z_:][a-zA-Z0-9_:]*)(\{(?:[^"}]|"(?:[^"\\]|\\.)*")*\})?\s+(\S+)(?:\s+-?\d+)?$')
 
 
 def parse_metrics(text: str) -> dict:
@@ -70,14 +80,59 @@ def busy_reason(now: dict | None, start: dict | None, own_prompt_tokens: float =
     """Return None if it is safe to send a request, else why not. Fails closed."""
     if not now:
         return "metrics unreadable (fail closed)"
-    active = now.get(RUNNING, 0.0) + now.get(WAITING, 0.0)
+    names = engine_of(now)
+    if names is None:
+        return "no running and waiting metrics of a known engine (%s) on the page (fail closed)" % ", ".join(ENGINES)
+    active = now[names[0]] + now[names[1]]
+    if not math.isfinite(active):
+        return "running/waiting metrics are not finite numbers (fail closed)"
     if active > 0:
         return "%d request(s) running or waiting" % active
-    if start is not None and PROMPT_TOK in now and PROMPT_TOK in start:
-        foreign = (now[PROMPT_TOK] - start[PROMPT_TOK]) - own_prompt_tokens
-        if foreign > max_foreign_prompt_tokens:
+    return foreign_reason(now, start, own_prompt_tokens, max_foreign_prompt_tokens)
+
+
+def engine_of(page: dict):
+    """The metric names of the engine whose running AND waiting numbers are on this page, else None."""
+    return next((n for n in ENGINES.values() if n[0] in page and n[1] in page), None)
+
+
+def foreign_reason(now: dict, start: dict | None, own_prompt_tokens: float, limit: float) -> str | None:
+    """Why other clients' prompt tokens make this moment unusable, else None. An engine that never
+    published a prompt token counter is not checked."""
+    names = engine_of(now)
+    if start and names and names[2] in start:
+        foreign = (now.get(names[2], math.nan) - start[names[2]]) - own_prompt_tokens
+        if not math.isfinite(foreign):
+            return "prompt token counter disappeared or is not a number"
+        if foreign > limit:
             return "other clients sent %d prompt tokens since start" % foreign
     return None
+
+
+def counter_fell(now: dict | None, last: dict | None) -> bool:
+    """True if the prompt token counter is lower than at the last reading: the engine was restarted."""
+    names = engine_of(now) if now else None
+    return bool(names and last and now.get(names[2], math.nan) < last.get(names[2], math.nan))
+
+
+def after_reason(sample, start: dict | None, last: dict | None, own_prompt_tokens: float, limit: float, settle_s: float) -> str | None:
+    """Why the request that just ended was not alone on the server, else None. Our own request may
+    still be listed for a moment, so ONE active request is given settle_s seconds to disappear."""
+    deadline = time.perf_counter() + settle_s
+    while True:
+        now = sample()
+        names = engine_of(now) if now else None
+        if names is None:
+            return "metrics unreadable after the request"
+        running, waiting = now[names[0]], now[names[1]]
+        if running == 0 and waiting == 0:
+            break
+        if not (running == 1 and waiting == 0) or time.perf_counter() >= deadline:
+            return "%g request(s) running and %g waiting after the request" % (running, waiting)
+        time.sleep(0.1)
+    if counter_fell(now, last):
+        return "prompt token counter fell during the request (engine restarted?)"
+    return foreign_reason(now, start, own_prompt_tokens, limit)
 
 
 def make_prompt(words: int) -> str:
@@ -94,7 +149,7 @@ def one_request(base: str, model: str, prompt: str, max_tokens: int, key: str | 
     if key:
         headers["Authorization"] = "Bearer " + key
     req = urllib.request.Request(base.rstrip("/") + "/chat/completions", body, headers)
-    t0 = time.time()
+    t0 = time.perf_counter()
     first = None
     chunks = 0
     usage: dict = {}
@@ -107,42 +162,52 @@ def one_request(base: str, model: str, prompt: str, max_tokens: int, key: str | 
                 d = json.loads(line[5:])
             except ValueError:
                 continue
+            if d.get("error"):
+                raise ValueError("server sent an error event: %s" % str(d["error"])[:150])
             if d.get("usage"):
                 usage = d["usage"]
-            ch = (d.get("choices") or [{}])[0].get("delta", {})
+            ch = (d.get("choices") or [{}])[0].get("delta") or {}
             if ch.get("content") or ch.get("reasoning_content") or ch.get("reasoning"):
                 if first is None:
-                    first = time.time()
+                    first = time.perf_counter()
                 chunks += 1
-    t1 = time.time()
+    t1 = time.perf_counter()
+    if first is None:
+        raise ValueError("the stream ended without any content")
     ctoks = usage.get("completion_tokens")
-    res = {"ttft_s": round(first - t0, 3) if first else None, "e2e_s": round(t1 - t0, 3),
+    res = {"ttft_s": round(first - t0, 3), "e2e_s": round(t1 - t0, 3),
            "prompt_tokens": usage.get("prompt_tokens"), "completion_tokens": ctoks,
            "stream_content_chunks": chunks}
-    if first and ctoks and ctoks > 1 and t1 > first:
+    if ctoks and ctoks > 1 and t1 > first:
         res["decode_tokens_per_s"] = round((ctoks - 1) / (t1 - first), 2)
     return res
 
 
 def cmd_run(a) -> int:
-    key = open(a.key_file, encoding="utf-8").read().strip() if a.key_file else os.environ.get("BENCHGATE_KEY")
-    start = None
-    if a.metrics_url:
+    key = os.environ.get("BENCHGATE_KEY")
+    if a.key_file:
+        with open(a.key_file, encoding="utf-8") as f:
+            key = f.read().strip()
+
+    def sample():
         try:
-            start = fetch_metrics(a.metrics_url)
-        except (OSError, ValueError):
-            start = None
+            return fetch_metrics(a.metrics_url)
+        except NET_ERRORS:
+            return None
+
+    start = sample() if a.metrics_url else None
     out = {"benchgate_version": __version__, "utc_start": dt.datetime.now(dt.timezone.utc).isoformat(),
            "model": a.model, "gated": bool(a.metrics_url), "max_tokens": a.max_tokens, "runs": []}
     own = 0.0
+    last = start
     for words in a.words:
         for rep in range(a.repeat):
             row = {"target_words": words, "rep": rep + 1, "utc": dt.datetime.now(dt.timezone.utc).isoformat()}
             if a.metrics_url:
-                try:
-                    now = fetch_metrics(a.metrics_url)
-                except (OSError, ValueError):
-                    now = None
+                now = sample()
+                if start is None or counter_fell(now, last):
+                    start, own = now, 0.0        # first readable page, or first page after an engine restart
+                last = now or last
                 why = busy_reason(now, start, own, a.max_foreign_prompt_tokens)
                 if why:
                     row.update(status="deferred", reason=why)
@@ -153,15 +218,20 @@ def cmd_run(a) -> int:
                 row.update(one_request(a.base, a.model, make_prompt(words), a.max_tokens, key))
                 row["status"] = "ok"
                 own += row.get("prompt_tokens") or 0
-            except (OSError, ValueError) as e:
+                if a.metrics_url:
+                    why = after_reason(sample, start, last, own, a.max_foreign_prompt_tokens, a.settle)
+                    if why:
+                        row.update(status="contaminated", reason=why)
+                        print("contaminated (%d words): %s" % (words, why), file=sys.stderr)
+            except NET_ERRORS as e:
                 row.update(status="error", reason=str(e)[:200])
             out["runs"].append(row)
             time.sleep(a.pause)
     with open(a.out, "w", encoding="utf-8") as f:
         json.dump(out, f, indent=1)
     ok = sum(1 for r in out["runs"] if r["status"] == "ok")
-    print("%d ok, %d deferred, %d error -> %s" % (ok, sum(r["status"] == "deferred" for r in out["runs"]),
-                                                  sum(r["status"] == "error" for r in out["runs"]), a.out))
+    n = lambda s: sum(r["status"] == s for r in out["runs"])
+    print("%d ok, %d deferred, %d contaminated, %d error -> %s" % (ok, n("deferred"), n("contaminated"), n("error"), a.out))
     return 0 if ok else 1
 
 
@@ -169,7 +239,8 @@ def cmd_summarize(a) -> int:
     w = csv.writer(sys.stdout, lineterminator="\n")
     w.writerow(["model", "target_words", "prompt_tokens", "completion_tokens", "ttft_s", "decode_tokens_per_s", "e2e_s", "utc"])
     for p in a.files:
-        d = json.load(open(p, encoding="utf-8"))
+        with open(p, encoding="utf-8") as f:
+            d = json.load(f)
         for r in d["runs"]:
             if r.get("status") == "ok":
                 w.writerow([d["model"], r["target_words"], r.get("prompt_tokens"), r.get("completion_tokens"),
@@ -179,12 +250,16 @@ def cmd_summarize(a) -> int:
 
 def cmd_counters(a) -> int:
     if a.report:
-        rows = [json.loads(x) for x in open(a.report, encoding="utf-8") if x.strip()]
+        with open(a.report, encoding="utf-8") as f:
+            rows = [json.loads(x) for x in f if x.strip()]
         for p, q in zip(rows, rows[1:]):
             if q["v"].get(GEN_TOK, 0) < p["v"].get(GEN_TOK, 0):
                 print(q["ts"], "counter reset (engine restarted), skipped")
                 continue
             sec = q["epoch"] - p["epoch"]
+            if sec <= 0:
+                print(q["ts"], "no time between snapshots, skipped")
+                continue
             d = lambda k: q["v"].get(k, 0) - p["v"].get(k, 0)
             n = d("vllm:time_to_first_token_seconds_count")
             ttft = d("vllm:time_to_first_token_seconds_sum") / n if n else float("nan")
@@ -201,6 +276,7 @@ def cmd_counters(a) -> int:
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="benchgate", description=__doc__.split("\n\n")[0])
+    ap.add_argument("--version", action="version", version="benchgate " + __version__)
     sub = ap.add_subparsers(dest="cmd", required=True)
     r = sub.add_parser("run", help="gated single-stream benchmark")
     r.add_argument("--base", required=True, help="OpenAI-compatible base URL ending in /v1")
@@ -211,6 +287,8 @@ def main(argv=None) -> int:
     r.add_argument("--repeat", type=int, default=1)
     r.add_argument("--pause", type=float, default=2.0, help="seconds between requests")
     r.add_argument("--max-foreign-prompt-tokens", type=float, default=1500.0)
+    r.add_argument("--settle", type=float, default=3.0,
+                   help="seconds our own request may still be listed as running after it ended (default 3)")
     r.add_argument("--key-file", help="file holding a bearer token (or set BENCHGATE_KEY)")
     r.add_argument("--out", required=True)
     r.set_defaults(fn=cmd_run)

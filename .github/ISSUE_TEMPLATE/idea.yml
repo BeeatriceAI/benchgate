@@ -1,0 +1,11 @@
+name: Idea
+description: A missing check, engine or feature
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes: {label: The problem you have}
+    validations: {required: true}
+  - type: textarea
+    id: idea
+    attributes: {label: What would solve it}

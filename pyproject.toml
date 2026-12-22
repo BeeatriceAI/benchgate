@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "benchgate"
+version = "0.2.0"
+description = "Gated single-stream LLM benchmark for shared servers: defers while real users are active, fails closed. TTFT and decode tokens/s. Standard library only."
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
+requires-python = ">=3.9"
+keywords = ["benchmark", "llm", "vllm", "llama-cpp", "latency"]
+
+[project.urls]
+Repository = "https://github.com/BeeatriceAI/benchgate"
+Changelog = "https://github.com/BeeatriceAI/benchgate/blob/main/CHANGELOG.md"
+
+[project.scripts]
+benchgate = "benchgate:main"
+
+[tool.setuptools]
+py-modules = ["benchgate"]
