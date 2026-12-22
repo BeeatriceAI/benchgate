@@ -144,6 +144,7 @@ Limits: one request, a fake server, no variance. Real results will be added as `
 
 ## Limits
 
+- llama.cpp adds generated tokens to its counter only when a request ends (from reading its server source, not measured): with short intervals `gen_tok/s` can show 0.00 during a long answer and a jump after it.
 - The llama.cpp names come from its server documentation (read 2026-12-22) and are tested against synthetic pages, not yet against a live llama.cpp server. That holds for `run` and for `counters`: there is no real-server result for either.
 - A short request by someone else that starts after the check before our request and is finished at the check after it (or within the `--settle` seconds, if it is the only one) is not noticed when it stays under the token threshold (default 1,500 prompt tokens). If the engine publishes no prompt token counter, only running and waiting requests are checked.
 - Single stream only: it does not measure aggregate throughput under concurrency.
