@@ -1,5 +1,6 @@
-"""Regression tests for defects found in the 2026-12-22 review: ways the busy gate could call a busy
-or unknown server idle, or save a request that measured nothing. Each one failed on 0.1.0."""
+"""Regression tests for the 2026-12-22 reviews: ways the busy gate could call a busy or unknown server
+idle, or save a request that measured nothing. Two describe behaviour that was already right on 0.1.0:
+the error and empty page, and the run without a metrics URL."""
 import contextlib, io, json, os, sys, tempfile, threading, unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
@@ -97,6 +98,29 @@ class T(unittest.TestCase):
     def test_users_arriving_during_a_request_mark_it_contaminated(self):
         rc, runs, _ = self.bench([IDLE % 1000, IDLE % 1000, IDLE % 90000])
         self.assertEqual((rc, runs[0]["status"]), (1, "contaminated"))
+
+    def test_users_still_running_after_a_request_mark_it_contaminated(self):
+        busy = "vllm:num_requests_running %d\nvllm:num_requests_waiting %d\nvllm:prompt_tokens_total 1900\n"
+        for running, waiting in ((8, 4), (0, 1), (1, 0)):
+            rc, runs, _ = self.bench([IDLE % 1000, IDLE % 1000, busy % (running, waiting)], "--settle", "0.3")
+            self.assertEqual((rc, runs[0]["status"]), (1, "contaminated"), (running, waiting))
+
+    def test_our_own_request_may_take_a_moment_to_leave_the_metrics(self):
+        own = "vllm:num_requests_running 1\nvllm:num_requests_waiting 0\nvllm:prompt_tokens_total 1100\n"
+        rc, runs, _ = self.bench([IDLE % 1000, IDLE % 1000, own, IDLE % 1100])
+        self.assertEqual((rc, runs[0]["status"]), (0, "ok"))
+
+    def test_engine_restart_does_not_switch_off_the_token_check(self):
+        rc, runs, _ = self.bench([IDLE % 900000, IDLE % 900000, IDLE % 100, IDLE % 100, IDLE % 50000], words=("10", "20"))
+        self.assertEqual([r["status"] for r in runs], ["contaminated", "contaminated"])
+        rc, runs, _ = self.bench([IDLE % 900000, IDLE % 900000, IDLE % 100, IDLE % 100, IDLE % 200], words=("10", "20"))
+        self.assertEqual([r["status"] for r in runs], ["contaminated", "ok"])       # clean again from the new baseline
+
+    def test_token_counter_that_disappears_or_is_not_a_number_is_not_clean(self):
+        for tail in ("", "vllm:prompt_tokens_total NaN\n"):
+            page = "vllm:num_requests_running 0\nvllm:num_requests_waiting 0\n" + tail
+            rc, runs, _ = self.bench([IDLE % 1000, IDLE % 1000, page])
+            self.assertEqual((rc, runs[0]["status"]), (1, "contaminated"), tail)
 
     def test_metrics_lost_during_a_request_do_not_count_as_a_clean_result(self):
         rc, runs, _ = self.bench([IDLE % 1000, IDLE % 1000, None])

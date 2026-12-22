@@ -10,8 +10,9 @@ The gate (see `busy_reason`) reads the engine's /metrics page before every
 request and defers the request when requests are running or waiting, when
 other clients' prompt tokens grew during the run, or when the metrics page
 cannot be read or lacks the engine's running/waiting numbers (fail closed).
-It reads the page again after each request: if other clients' tokens grew
-meanwhile, the row is "contaminated". Deferred and contaminated rows are
+It reads the page again after each request: if requests are still running or
+waiting, if other clients' tokens grew, or if the token counter fell (engine
+restart), the row is "contaminated". Deferred and contaminated rows are
 recorded, never silently dropped, and are not counted as results.
 
 Method notes: each prompt starts with a random nonce so prefix caching cannot
@@ -96,14 +97,42 @@ def engine_of(page: dict):
 
 
 def foreign_reason(now: dict, start: dict | None, own_prompt_tokens: float, limit: float) -> str | None:
-    """Why other clients' prompt tokens make this moment unusable, else None. An engine that does not
-    publish a prompt token counter is not checked."""
+    """Why other clients' prompt tokens make this moment unusable, else None. An engine that never
+    published a prompt token counter is not checked."""
     names = engine_of(now)
-    if start and names and names[2] in now and names[2] in start:
-        foreign = (now[names[2]] - start[names[2]]) - own_prompt_tokens
+    if start and names and names[2] in start:
+        foreign = (now.get(names[2], math.nan) - start[names[2]]) - own_prompt_tokens
+        if not math.isfinite(foreign):
+            return "prompt token counter disappeared or is not a number"
         if foreign > limit:
             return "other clients sent %d prompt tokens since start" % foreign
     return None
+
+
+def counter_fell(now: dict | None, last: dict | None) -> bool:
+    """True if the prompt token counter is lower than at the last reading: the engine was restarted."""
+    names = engine_of(now) if now else None
+    return bool(names and last and now.get(names[2], math.nan) < last.get(names[2], math.nan))
+
+
+def after_reason(sample, start: dict | None, last: dict | None, own_prompt_tokens: float, limit: float, settle_s: float) -> str | None:
+    """Why the request that just ended was not alone on the server, else None. Our own request may
+    still be listed for a moment, so ONE active request is given settle_s seconds to disappear."""
+    deadline = time.perf_counter() + settle_s
+    while True:
+        now = sample()
+        names = engine_of(now) if now else None
+        if names is None:
+            return "metrics unreadable after the request"
+        running, waiting = now[names[0]], now[names[1]]
+        if running == 0 and waiting == 0:
+            break
+        if not (running == 1 and waiting == 0) or time.perf_counter() >= deadline:
+            return "%g request(s) running and %g waiting after the request" % (running, waiting)
+        time.sleep(0.1)
+    if counter_fell(now, last):
+        return "prompt token counter fell during the request (engine restarted?)"
+    return foreign_reason(now, start, own_prompt_tokens, limit)
 
 
 def make_prompt(words: int) -> str:
@@ -170,12 +199,15 @@ def cmd_run(a) -> int:
     out = {"benchgate_version": __version__, "utc_start": dt.datetime.now(dt.timezone.utc).isoformat(),
            "model": a.model, "gated": bool(a.metrics_url), "max_tokens": a.max_tokens, "runs": []}
     own = 0.0
+    last = start
     for words in a.words:
         for rep in range(a.repeat):
             row = {"target_words": words, "rep": rep + 1, "utc": dt.datetime.now(dt.timezone.utc).isoformat()}
             if a.metrics_url:
                 now = sample()
-                start = start or now             # first readable page is the baseline
+                if start is None or counter_fell(now, last):
+                    start, own = now, 0.0        # first readable page, or first page after an engine restart
+                last = now or last
                 why = busy_reason(now, start, own, a.max_foreign_prompt_tokens)
                 if why:
                     row.update(status="deferred", reason=why)
@@ -187,9 +219,7 @@ def cmd_run(a) -> int:
                 row["status"] = "ok"
                 own += row.get("prompt_tokens") or 0
                 if a.metrics_url:
-                    after = sample()
-                    why = ("metrics unreadable after the request" if not after or engine_of(after) is None
-                           else foreign_reason(after, start, own, a.max_foreign_prompt_tokens))
+                    why = after_reason(sample, start, last, own, a.max_foreign_prompt_tokens, a.settle)
                     if why:
                         row.update(status="contaminated", reason=why)
                         print("contaminated (%d words): %s" % (words, why), file=sys.stderr)
@@ -257,6 +287,8 @@ def main(argv=None) -> int:
     r.add_argument("--repeat", type=int, default=1)
     r.add_argument("--pause", type=float, default=2.0, help="seconds between requests")
     r.add_argument("--max-foreign-prompt-tokens", type=float, default=1500.0)
+    r.add_argument("--settle", type=float, default=3.0,
+                   help="seconds our own request may still be listed as running after it ended (default 3)")
     r.add_argument("--key-file", help="file holding a bearer token (or set BENCHGATE_KEY)")
     r.add_argument("--out", required=True)
     r.set_defaults(fn=cmd_run)

@@ -3,10 +3,12 @@
 [![tests](https://github.com/BeeatriceAI/benchgate/actions/workflows/tests.yml/badge.svg)](https://github.com/BeeatriceAI/benchgate/actions/workflows/tests.yml)
 [![licence](https://img.shields.io/github/license/BeeatriceAI/benchgate)](LICENSE)
 
-A single-stream latency and decode-speed benchmark for any OpenAI-compatible chat endpoint that **refuses to run while real users are on the server**. Built for home labs and small teams where the benchmark box is also the production box. Knows the metrics of vLLM and llama.cpp.
+benchgate measures how long a chat server takes to start replying and how quickly it generates text. It tests one request at a time against an OpenAI-compatible chat endpoint.
+
+It is designed for home labs and small teams that share a server between testing and everyday work. It understands the metrics from vLLM and llama.cpp and defers the benchmark when the server is already handling requests.
 
 ## In 30 seconds, no GPU needed
-<!-- PROSE:benchgate-1 -->
+When people use the same machine you want to test, a benchmark can slow their work and give you misleading results. benchgate reads the server's own metrics before and after each request. If the server is busy or its metrics are unreadable or unfamiliar, it sends no benchmark request. The example below runs without a GPU.
 
 ```console
 $ python examples/try_it.py
@@ -23,7 +25,7 @@ Benchmark tools assume a dedicated server. On a shared one, a benchmark steals G
 ## Design
 
 - **Busy gate** (before every request): read the engine's Prometheus `/metrics` (vLLM or llama.cpp metric names) and defer the request if requests are running or waiting, if other clients' prompt tokens grew by more than a threshold since the start (our own tokens are subtracted), or if the metrics page cannot be read or lacks the running and waiting numbers (fail closed). Deferred requests are recorded with a reason and never counted as results.
-- **Check after every request:** if other clients' prompt tokens grew past the threshold while the request ran, or the metrics page is gone, the row is marked `contaminated` and not counted.
+- **Check after every request:** the row is marked `contaminated` and not counted if requests are still running or waiting, if other clients' prompt tokens grew past the threshold, if the token counter fell (engine restart) or disappeared, or if the metrics page is gone. One running request gets `--settle` seconds (default 3) to disappear, because it can be our own.
 - **Prefix-cache defeat:** every prompt starts with a random nonce, so prefill cost is real.
 - **One request at a time**, streaming. TTFT = request start to first streamed content/reasoning delta (includes gateway, TLS, queue, prefill). Decode tokens/s = (completion_tokens - 1) / (end - first token), tokens as reported by the server.
 - **No prompt or response text is stored.** Bearer token from a file or `BENCHGATE_KEY`, never printed.
@@ -115,10 +117,12 @@ Each reason is the tool's own text (version 0.2.0, 2026-12-22). Every row is a t
 | vLLM names, but running or waiting is missing | same reason as above | no |
 | Running or waiting is `NaN` | deferred: `running/waiting metrics are not finite numbers (fail closed)` | no |
 | Idle before, other clients' tokens grew during the request | contaminated: `other clients sent N prompt tokens since start` | yes, not counted |
+| Idle before, requests running or waiting after | contaminated: `8 request(s) running and 4 waiting after the request` | yes, not counted |
+| Token counter lower than before (engine restart) | contaminated: `prompt token counter fell during the request (engine restarted?)`; the next request starts from the new value | yes, not counted |
 | Idle before, page gone after | contaminated: `metrics unreadable after the request` | yes, not counted |
 | No `--metrics-url` | runs; the output JSON says `"gated": false` | yes, gate off by design |
 
-Tests: `python -m unittest discover -s tests`. CI runs the tests on Linux (Python 3.9, 3.12, 3.14), Windows and macOS (3.12).
+Tests: `python -m unittest discover -s tests`. CI runs the tests on Linux (Python 3.9, 3.12, 3.14) and Windows (3.12).
 
 ## Results
 
@@ -127,7 +131,7 @@ Tests: `python -m unittest discover -s tests`. CI runs the tests on Linux (Pytho
 What is here instead is a labelled **fixture** run, kept as a sample of the output format only:
 
 - `results/FIXTURE-idle-run.json` and `results/FIXTURE-idle-run.csv`: one request against `examples/fake_server.py` on 2026-12-18 (1 ok, 0 deferred, 0 error; 100 prompt tokens, 20 completion tokens, TTFT 0.051 s, 177.05 decode tokens/s, 0.158 s end to end). The server returns synthetic tokens, so these figures say nothing about any model or GPU.
-- Reproduce the fixture: the idle-case commands in the smoke test below.
+- Reproduce the fixture: the idle-case commands in the smoke test above.
 - Consistency check: `python -I -B tools/check_readme_numbers.py` asserts that the fixture numbers quoted here match the saved files.
 
 Limits: one request, a fake server, no variance. Real results will be added as `results/RUN-<date>.json` plus `results/RECEIPT.md` (command line, benchgate commit, engine version, hardware class, timestamp).
@@ -139,7 +143,7 @@ Limits: one request, a fake server, no variance. Real results will be added as `
 ## Limits
 
 - The llama.cpp names come from its server documentation (read 2026-12-22) and are tested against synthetic pages, not yet against a live llama.cpp server.
-- A short request by someone else that starts and ends between two checks and stays under the token threshold (default 1,500 prompt tokens) is not noticed. If the engine publishes no prompt token counter, only running and waiting requests are checked.
+- A short request by someone else that starts after the check before our request and is finished at the check after it (or within the `--settle` seconds, if it is the only one) is not noticed when it stays under the token threshold (default 1,500 prompt tokens). If the engine publishes no prompt token counter, only running and waiting requests are checked.
 - Single stream only: it does not measure aggregate throughput under concurrency.
 - Wall-clock, client-side numbers: gateway and network are inside TTFT.
 
