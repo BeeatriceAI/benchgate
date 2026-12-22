@@ -2,6 +2,7 @@
 idle, or save a request that measured nothing. Two describe behaviour that was already right on 0.1.0:
 the error and empty page, and the run without a metrics URL."""
 import contextlib, io, json, os, sys, tempfile, threading, unittest
+from unittest import mock
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 import benchgate as bg
@@ -134,6 +135,72 @@ class T(unittest.TestCase):
     def test_cut_connection_keeps_the_other_rows(self):
         rc, runs, _ = self.bench([IDLE % 0], words=("10", "20"), broken_length=True, events=[{"choices": [{"delta": None}]}])
         self.assertEqual([r["status"] for r in runs], ["error", "error"])
+
+
+class Cycle2(unittest.TestCase):
+    def run_cli(self, argv):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            rc = bg.main(argv)
+        return rc, out.getvalue(), err.getvalue()
+
+    def snapshots(self, *pages):
+        """Take one counters snapshot per page, a second apart, and report them."""
+        t = tempfile.TemporaryDirectory()
+        self.addCleanup(t.cleanup)
+        f = os.path.join(t.name, "c.jsonl")
+        s = Server(list(pages))
+        self.addCleanup(s.srv.server_close)
+        self.addCleanup(s.srv.shutdown)
+        codes = []
+        for i, _ in enumerate(pages):
+            with mock.patch.object(bg.time, "time", return_value=1000.0 + 10 * i):
+                codes.append(self.run_cli(["counters", "--metrics-url", s.url + "/metrics", "--out", f])[0])
+        rows = []
+        if os.path.exists(f):
+            with open(f, encoding="utf-8") as h:
+                rows = [json.loads(x) for x in h]
+        return codes, rows, self.run_cli(["counters", "--report", f])[1] if rows else ""
+
+    def test_llama_cpp_counters_are_recorded_and_reported(self):
+        page = "llamacpp:prompt_tokens_total %d\nllamacpp:tokens_predicted_total %d\n"
+        codes, rows, report = self.snapshots(page % (100, 50), page % (300, 550))
+        self.assertEqual(codes, [0, 0])
+        self.assertEqual(rows[0]["v"].get("llamacpp:tokens_predicted_total"), 50)
+        self.assertIn("gen_tok/s=50.00 prompt_tok/s=20.0 req/h=not measured mean_ttft_s=not measured", report)
+
+    def test_a_page_with_no_known_counter_records_nothing_and_fails(self):
+        for page in ("sglang:tokens_total 5\n", "vllm:generation_tokens_total NaN\n", "", None):
+            codes, rows, _ = self.snapshots(page)
+            self.assertEqual((codes, rows), ([1], []), page)
+
+    def test_a_missing_counter_is_not_measured_not_zero(self):
+        codes, rows, report = self.snapshots("vllm:generation_tokens_total 10\n", "vllm:generation_tokens_total 110\n")
+        self.assertIn("gen_tok/s=10.00 prompt_tok/s=not measured req/h=not measured", report)
+        codes, rows, report = self.snapshots("vllm:generation_tokens_total 10\n", "llamacpp:tokens_predicted_total 110\n")
+        self.assertIn("gen_tok/s=not measured", report)
+
+    def test_empty_snapshots_from_older_versions_are_not_measured(self):
+        with tempfile.TemporaryDirectory() as d:
+            f = os.path.join(d, "c.jsonl")
+            with open(f, "w", encoding="utf-8") as h:
+                for i in range(2):
+                    h.write(json.dumps({"ts": "t%d" % i, "epoch": i * 10, "v": {}}) + "\n")
+            report = self.run_cli(["counters", "--report", f])[1]
+        self.assertNotIn("0.0", report)
+        self.assertEqual(report.count("not measured"), 4)
+
+    def test_summarize_keeps_the_gated_flag_and_version(self):
+        row = {"target_words": 10, "utc": "u", "status": "ok"}
+        with tempfile.TemporaryDirectory() as d:
+            files = []
+            for i, extra in enumerate(({"gated": True, "benchgate_version": "9"}, {"gated": False}, {})):
+                files.append(os.path.join(d, "%d.json" % i))
+                with open(files[-1], "w", encoding="utf-8") as f:
+                    json.dump(dict({"model": "m", "runs": [row]}, **extra), f)
+            lines = self.run_cli(["summarize"] + files)[1].splitlines()
+        self.assertTrue(lines[0].endswith(",utc,gated,benchgate_version"), lines[0])
+        self.assertEqual([x.split(",")[-2:] for x in lines[1:]], [["true", "9"], ["false", "unknown"], ["unknown", "unknown"]])
 
 
 if __name__ == "__main__":

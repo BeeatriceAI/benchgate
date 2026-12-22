@@ -1,2 +1,2 @@
-model,target_words,prompt_tokens,completion_tokens,ttft_s,decode_tokens_per_s,e2e_s,utc
-fake-model,150,100,20,0.051,177.05,0.158,2026-12-18T16:33:05.433949+00:00
+model,target_words,prompt_tokens,completion_tokens,ttft_s,decode_tokens_per_s,e2e_s,utc,gated,benchgate_version
+fake-model,150,100,20,0.051,177.05,0.158,2026-12-18T16:33:05.433949+00:00,true,0.1.0
