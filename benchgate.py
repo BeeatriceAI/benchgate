@@ -49,8 +49,13 @@ ENGINES = {"vllm": (RUNNING, WAITING, PROMPT_TOK),
            "llama.cpp": ("llamacpp:requests_processing", "llamacpp:requests_deferred", "llamacpp:prompt_tokens_total")}
 NET_ERRORS = (OSError, ValueError, http.client.HTTPException)
 GEN_TOK = "vllm:generation_tokens_total"
-COUNTER_KEYS = [PROMPT_TOK, GEN_TOK, "vllm:request_success_total",
-                "vllm:time_to_first_token_seconds_sum", "vllm:time_to_first_token_seconds_count"]
+# what `counters` reads: the vLLM name, then the llama.cpp name where that server has one
+COUNTERS = {"gen": (GEN_TOK, "llamacpp:tokens_predicted_total"),
+            "prompt": (PROMPT_TOK, "llamacpp:prompt_tokens_total"),
+            "requests": ("vllm:request_success_total",),
+            "ttft_sum": ("vllm:time_to_first_token_seconds_sum",),
+            "ttft_count": ("vllm:time_to_first_token_seconds_count",)}
+COUNTER_KEYS = [k for names in COUNTERS.values() for k in names]
 # name, optional {labels} (a quoted value may hold any character), value, optional timestamp
 _LINE = re.compile(r'^([a-zA-Z_:][a-zA-Z0-9_:]*)(\{(?:[^"}]|"(?:[^"\\]|\\.)*")*\})?\s+(\S+)(?:\s+-?\d+)?$')
 
@@ -237,15 +242,30 @@ def cmd_run(a) -> int:
 
 def cmd_summarize(a) -> int:
     w = csv.writer(sys.stdout, lineterminator="\n")
-    w.writerow(["model", "target_words", "prompt_tokens", "completion_tokens", "ttft_s", "decode_tokens_per_s", "e2e_s", "utc"])
+    w.writerow(["model", "target_words", "prompt_tokens", "completion_tokens", "ttft_s", "decode_tokens_per_s", "e2e_s", "utc", "gated", "benchgate_version"])
     for p in a.files:
         with open(p, encoding="utf-8") as f:
             d = json.load(f)
+        gated = {True: "true", False: "false"}.get(d.get("gated"), "unknown")
         for r in d["runs"]:
             if r.get("status") == "ok":
                 w.writerow([d["model"], r["target_words"], r.get("prompt_tokens"), r.get("completion_tokens"),
-                            r.get("ttft_s"), r.get("decode_tokens_per_s"), r.get("e2e_s"), r["utc"]])
+                            r.get("ttft_s"), r.get("decode_tokens_per_s"), r.get("e2e_s"), r["utc"],
+                            gated, d.get("benchgate_version", "unknown")])
     return 0
+
+
+def counter_delta(p: dict, q: dict, what: str) -> float | None:
+    """The growth of one counter between two snapshots, or None if it was not measured in both."""
+    for k in COUNTERS[what]:
+        a, b = p.get(k), q.get(k)
+        if a is not None and b is not None and math.isfinite(b - a):
+            return b - a
+    return None
+
+
+def _shown(value: float | None, fmt: str) -> str:
+    return "not measured" if value is None else fmt % value
 
 
 def cmd_counters(a) -> int:
@@ -253,22 +273,30 @@ def cmd_counters(a) -> int:
         with open(a.report, encoding="utf-8") as f:
             rows = [json.loads(x) for x in f if x.strip()]
         for p, q in zip(rows, rows[1:]):
-            if q["v"].get(GEN_TOK, 0) < p["v"].get(GEN_TOK, 0):
+            d = {what: counter_delta(p["v"], q["v"], what) for what in COUNTERS}
+            if any(x is not None and x < 0 for x in d.values()):
                 print(q["ts"], "counter reset (engine restarted), skipped")
                 continue
             sec = q["epoch"] - p["epoch"]
             if sec <= 0:
                 print(q["ts"], "no time between snapshots, skipped")
                 continue
-            d = lambda k: q["v"].get(k, 0) - p["v"].get(k, 0)
-            n = d("vllm:time_to_first_token_seconds_count")
-            ttft = d("vllm:time_to_first_token_seconds_sum") / n if n else float("nan")
-            print(q["ts"], "gen_tok/s=%.2f" % (d(GEN_TOK) / sec), "prompt_tok/s=%.1f" % (d(PROMPT_TOK) / sec),
-                  "req/h=%.0f" % (d("vllm:request_success_total") / sec * 3600), "mean_ttft_s=%.2f" % ttft)
+            rate = lambda what, per=1: None if d[what] is None else d[what] / sec * per
+            n, total = d["ttft_count"], d["ttft_sum"]
+            ttft = total / n if n and total is not None else None
+            print(q["ts"], "gen_tok/s=" + _shown(rate("gen"), "%.2f"), "prompt_tok/s=" + _shown(rate("prompt"), "%.1f"),
+                  "req/h=" + _shown(rate("requests", 3600), "%.0f"), "mean_ttft_s=" + _shown(ttft, "%.2f"))
         return 0
-    m = fetch_metrics(a.metrics_url)
-    rec = {"ts": dt.datetime.now().astimezone().isoformat(timespec="seconds"), "epoch": time.time(),
-           "v": {k: m[k] for k in COUNTER_KEYS if k in m}}
+    try:
+        m = fetch_metrics(a.metrics_url)
+    except NET_ERRORS as e:
+        print("nothing recorded: metrics unreadable: %s" % e, file=sys.stderr)
+        return 1
+    v = {k: m[k] for k in COUNTER_KEYS if k in m and math.isfinite(m[k])}
+    if not v:
+        print("nothing recorded: no counter of a known engine (%s) on the page" % ", ".join(ENGINES), file=sys.stderr)
+        return 1
+    rec = {"ts": dt.datetime.now().astimezone().isoformat(timespec="seconds"), "epoch": time.time(), "v": v}
     with open(a.out, "a", encoding="utf-8") as f:
         f.write(json.dumps(rec) + "\n")
     return 0

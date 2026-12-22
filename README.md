@@ -52,11 +52,13 @@ python benchgate.py counters --report counters.jsonl
 | vLLM | metrics are on by default | `vllm:num_requests_running` / `vllm:num_requests_waiting` / `vllm:prompt_tokens_total` |
 | llama.cpp `llama-server` | `--metrics` | `llamacpp:requests_processing` / `llamacpp:requests_deferred` / `llamacpp:prompt_tokens_total` |
 
-Another engine: add its three names to `ENGINES` in `benchgate.py`. The `counters` command reads vLLM names only.
+Another engine: add its three names to `ENGINES` in `benchgate.py`.
+
+`counters` reads the token counters of both engines (`vllm:generation_tokens_total` / `llamacpp:tokens_predicted_total` and the prompt counters above) and, on vLLM only, request and first-token numbers. What a server did not publish is reported as `not measured`, so on llama.cpp `req/h` and `mean_ttft_s` always are. If the page is unreadable or has none of these counters, nothing is recorded and the exit code is 1.
 
 ## Smoke test with no GPU (two terminals)
 
-The fake server returns synthetic tokens; its numbers mean nothing. The summary line below is from version 0.2.0; the CSV row was produced on 2026-12-18 with Python 3.14.4 on Windows (the same commands work on POSIX with `python3`), from the repository root.
+The fake server returns synthetic tokens; its numbers mean nothing. The summary line below is from version 0.2.0; the CSV row is what `summarize` prints for the fixture run saved on 2026-12-18 by version 0.1.0 with Python 3.14.4 on Windows (the same commands work on POSIX with `python3`), from the repository root.
 
 **Idle case.** Terminal 1:
 
@@ -76,11 +78,11 @@ Expected (exit code 0):
 1 ok, 0 deferred, 0 contaminated, 0 error -> idle.json
 ```
 
-`python -I -B benchgate.py summarize idle.json` then prints one CSV row. Timings vary from run to run and are synthetic; this is what one run printed:
+`python -I -B benchgate.py summarize idle.json` then prints one CSV row. Timings vary from run to run and are synthetic; this is one saved run:
 
 ```
-model,target_words,prompt_tokens,completion_tokens,ttft_s,decode_tokens_per_s,e2e_s,utc
-fake-model,150,100,20,0.051,177.05,0.158,2026-12-18T16:33:05.433949+00:00
+model,target_words,prompt_tokens,completion_tokens,ttft_s,decode_tokens_per_s,e2e_s,utc,gated,benchgate_version
+fake-model,150,100,20,0.051,177.05,0.158,2026-12-18T16:33:05.433949+00:00,true,0.1.0
 ```
 
 **Deferred case.** Stop the first server (Ctrl+C), then Terminal 1:
@@ -122,7 +124,7 @@ Each reason is the tool's own text (version 0.2.0, 2026-12-22). Every row is a t
 | Idle before, page gone after | contaminated: `metrics unreadable after the request` | yes, not counted |
 | No `--metrics-url` | runs; the output JSON says `"gated": false` | yes, gate off by design |
 
-Tests: `python -m unittest discover -s tests`. CI runs the tests on Linux (Python 3.9, 3.12, 3.14) and Windows (3.12).
+Tests: `python -m unittest discover -s tests` (27 tests). CI runs the tests on Linux (Python 3.9, 3.12, 3.14) and Windows (3.12).
 
 ## Results
 
@@ -142,7 +144,7 @@ Limits: one request, a fake server, no variance. Real results will be added as `
 
 ## Limits
 
-- The llama.cpp names come from its server documentation (read 2026-12-22) and are tested against synthetic pages, not yet against a live llama.cpp server.
+- The llama.cpp names come from its server documentation (read 2026-12-22) and are tested against synthetic pages, not yet against a live llama.cpp server. That holds for `run` and for `counters`: there is no real-server result for either.
 - A short request by someone else that starts after the check before our request and is finished at the check after it (or within the `--settle` seconds, if it is the only one) is not noticed when it stays under the token threshold (default 1,500 prompt tokens). If the engine publishes no prompt token counter, only running and waiting requests are checked.
 - Single stream only: it does not measure aggregate throughput under concurrency.
 - Wall-clock, client-side numbers: gateway and network are inside TTFT.

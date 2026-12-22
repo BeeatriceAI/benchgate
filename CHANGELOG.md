@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+Not run against a live llama.cpp or vLLM server: tested on synthetic pages.
+- Fixed: `counters` on llama.cpp stored nothing, exited 0, and the report showed 0.00 tokens per second. It now reads llama.cpp's token counters.
+- Changed: `counters` exits 1 and writes nothing when the page is unreadable or has no known counter.
+- Changed: `counters --report` prints `not measured` for anything a server did not publish (before: `0` or `nan`). Scripts that parse the numbers must handle it.
+- Changed: `summarize` adds two columns at the end, `gated` and `benchgate_version`, so ungated rows can be told apart. Readers that expect exactly eight columns must change.
+- Changed: SECURITY.md no longer points to a report button that is not switched on.
+
 ## 0.2.0 - 2026-12-22 (first tagged release)
 - Fixed: a metrics page without the running or waiting numbers (another engine, a renamed metric) looked idle, so the benchmark ran on a busy server. It is now refused.
 - Fixed: `NaN`, lines with a timestamp, and labels with `}` in a value also looked idle.
