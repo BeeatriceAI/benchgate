@@ -21,9 +21,10 @@ class T(unittest.TestCase):
 
     def test_gate_logic(self):
         self.assertIsNotNone(bg.busy_reason(None, None))
-        self.assertIsNotNone(bg.busy_reason({bg.RUNNING: 1}, None))
-        self.assertIsNone(bg.busy_reason({bg.PROMPT_TOK: 1100}, {bg.PROMPT_TOK: 1000}, own_prompt_tokens=100))
-        self.assertIsNotNone(bg.busy_reason({bg.PROMPT_TOK: 9000}, {bg.PROMPT_TOK: 1000}, own_prompt_tokens=100))
+        idle = {bg.RUNNING: 0, bg.WAITING: 0}
+        self.assertIsNotNone(bg.busy_reason({bg.RUNNING: 1, bg.WAITING: 0}, None))
+        self.assertIsNone(bg.busy_reason(dict(idle, **{bg.PROMPT_TOK: 1100}), {bg.PROMPT_TOK: 1000}, own_prompt_tokens=100))
+        self.assertIsNotNone(bg.busy_reason(dict(idle, **{bg.PROMPT_TOK: 9000}), {bg.PROMPT_TOK: 1000}, own_prompt_tokens=100))
 
     def test_prompts_defeat_cache(self):
         self.assertNotEqual(bg.make_prompt(10), bg.make_prompt(10))
