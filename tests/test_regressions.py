@@ -143,6 +143,18 @@ class T(unittest.TestCase):
         self.assertIn('"status": "ok"', text)
         self.assertNotIn("key-123", text)
 
+    def test_a_key_file_in_utf_16_is_refused_without_a_traceback(self):
+        """Older Windows PowerShell writes UTF-16 when a key is redirected to a file."""
+        for encoding in ("utf-16", "utf-32"):
+            with self.subTest(encoding=encoding), tempfile.TemporaryDirectory() as d:
+                path = os.path.join(d, "key.txt")
+                with open(path, "w", encoding=encoding) as f:
+                    f.write("example-key-123\n")
+                rc, text, posts = self.run_with_key("", "--key-file", path)
+                self.assertEqual((rc, posts), (2, 0), text)
+                self.assertIn("save the key file as UTF-8", text)
+                self.assertNotIn("key-123", text)
+
     def test_unknown_or_partial_metric_names_are_refused(self):
         self.assertRefused("sglang:num_running_reqs 5\n")
         self.assertRefused("vllm:num_requests_waiting 0\nvllm:prompt_tokens_total 5\n")

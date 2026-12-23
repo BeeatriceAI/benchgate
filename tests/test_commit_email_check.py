@@ -177,6 +177,22 @@ class RealPush(Repo):
                 self.assertEqual((rc, sent), (1, False), "pushed without a check: " + out)
                 self.assertIn(why, out)
 
+    def test_the_message_names_what_to_redo(self):
+        """A tag is made again; rewriting commits would not change it."""
+        def said():
+            with contextlib.redirect_stdout(io.StringIO()) as out, contextlib.redirect_stderr(out):
+                self.assertEqual(guard.main([self.repo]), 1)
+            text = out.getvalue()
+            self.assertNotIn(BAD, text)
+            return "rewrite those commits" in text, "make those tags again" in text
+
+        self.git("tag", "-a", "bad", "-m", "x", GIT_COMMITTER_NAME="A", GIT_COMMITTER_EMAIL=BAD)
+        self.assertEqual(said(), (False, True), "tag only")
+        self.commit(BAD, GOOD)
+        self.assertEqual(said(), (True, True), "tag and commit")
+        self.git("tag", "-d", "bad")
+        self.assertEqual(said(), (True, False), "commit only")
+
     def test_the_hook_checks_the_tagger_of_a_pushed_tag(self):
         for name, who in (("good", GOOD), ("bad", BAD)):
             self.git("tag", "-a", name, "-m", "x", GIT_COMMITTER_EMAIL=who)

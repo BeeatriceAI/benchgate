@@ -597,5 +597,29 @@
     ]
    }
   ]
+ },
+ {
+  "id": "key-file-utf-16",
+  "fixed": "2026-12-23",
+  "commit": "841fc09",
+  "file": "benchgate.py",
+  "what": "A key file saved as UTF-16 or UTF-32 ended in a Python traceback instead of a message.",
+  "test": "test_regressions.T.test_a_key_file_in_utf_16_is_refused_without_a_traceback",
+  "fails_with": "UnicodeDecodeError",
+  "fails_at": "rc, text, posts = self.run_with_key(\"\", \"--key-file\", path)",
+  "undo": [
+   {
+    "fixed": [
+     "            try:",
+     "                key = f.read()",
+     "            except UnicodeDecodeError:                          # for example UTF-16; the traceback would quote a byte",
+     "                print(\"the key file is not UTF-8 text; save the key file as UTF-8 (or ASCII)\", file=sys.stderr)",
+     "                return 2"
+    ],
+    "before": [
+     "            key = f.read()"
+    ]
+   }
+  ]
  }
 ]
