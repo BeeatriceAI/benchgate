@@ -6,6 +6,8 @@ sys.path.insert(0, TOOLS)
 import commit_email_check as guard
 
 GOOD, BAD = "1+someone@users.noreply.github.com", "someone@example.com"
+THIS_PYTHON = 'exec "%s" "$@"' % sys.executable.replace("\\", "/")
+STORE_HINT = 'echo "Python was not found; run without arguments to install it"; exit 49'      # like the Windows placeholder
 
 
 class Repo(unittest.TestCase):
@@ -99,15 +101,18 @@ class RealPush(Repo):
         shutil.copy(os.path.join(TOOLS, "hooks", "pre-push"), hooks)            # as `cp` does, with the file mode
         os.mkdir(self.path)
 
-    def push(self, python=True):
-        """(exit code, output, was it pushed), with only this Python, or none, for the hook to find."""
+    def put(self, name, script):
+        with open(os.path.join(self.path, name), "w", newline="\n") as f:
+            f.write("#!/bin/sh\n" + script + "\n")
+        os.chmod(os.path.join(self.path, name), 0o755)
+
+    def push(self, python=True, to="HEAD:refs/heads/sent"):
+        """(exit code, output, was it pushed), with only this Python, or what put() left, for the hook to find."""
         if python:
-            with open(os.path.join(self.path, "python3"), "w", newline="\n") as f:
-                f.write('#!/bin/sh\nexec "%s" "$@"\n' % sys.executable.replace("\\", "/"))
-            os.chmod(os.path.join(self.path, "python3"), 0o755)
+            self.put("python3", THIS_PYTHON)
         others = [d for d in os.environ["PATH"].split(os.pathsep) if d and not any(
             os.path.lexists(os.path.join(d, n)) for n in ("python", "python3", "python.exe", "python3.exe"))]
-        p = subprocess.run([shutil.which("git"), "-C", self.repo, "push", self.remote, "HEAD:refs/heads/sent"], stdin=subprocess.DEVNULL,
+        p = subprocess.run([shutil.which("git"), "-C", self.repo, "push", self.remote, to], stdin=subprocess.DEVNULL,
                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=dict(os.environ, PATH=os.pathsep.join([self.path] + others)))
         sent = subprocess.run(["git", "-C", self.remote, "rev-parse", "-q", "--verify", "refs/heads/sent"], stdout=subprocess.DEVNULL).returncode == 0
         self.assertNotIn(BAD, p.stdout)
@@ -142,6 +147,60 @@ class RealPush(Repo):
         rc, out, sent = self.push(python=False)
         self.assertIn("python not found", out)
         self.assertEqual((rc, sent), (1, False), "pushed without a check: " + out)
+
+    def test_a_python3_that_only_prints_a_hint_is_passed_over(self):
+        self.put("python3", STORE_HINT)
+        self.put("python", THIS_PYTHON)
+        rc, out, sent = self.push(python=False)
+        self.assertIn("commit emails ok", out)
+        self.assertEqual((rc, sent), (0, True), out)
+
+    def test_behind_such_a_python3_another_address_is_still_stopped(self):
+        self.commit(BAD, GOOD)
+        self.put("python3", STORE_HINT)
+        for python, why in ((THIS_PYTHON, "is not a GitHub noreply address"), (STORE_HINT, "python not found")):
+            self.put("python", python)
+            rc, out, sent = self.push(python=False)
+            self.assertIn(why, out)
+            self.assertEqual((rc, sent), (1, False), out)
+
+    def test_the_hook_checks_the_tagger_of_a_pushed_tag(self):
+        for name, who in (("good", GOOD), ("bad", BAD)):
+            self.git("tag", "-a", name, "-m", "x", GIT_COMMITTER_EMAIL=who)
+            rc, out, _ = self.push(to="refs/tags/" + name)
+            self.assertEqual(rc, int(who == BAD), out)
+        self.assertIn("tagger email is not a GitHub noreply address", out)
+        self.assertEqual(subprocess.run(["git", "-C", self.remote, "tag"], stdout=subprocess.PIPE, text=True).stdout.split(), ["good"])
+
+    def somebody_else_pushes(self):
+        """A commit on the remote branch that this repository does not have."""
+        self.assertEqual(self.push()[0], 0)
+        who = dict(os.environ, GIT_AUTHOR_NAME="x", GIT_COMMITTER_NAME="x", GIT_AUTHOR_EMAIL=GOOD, GIT_COMMITTER_EMAIL=GOOD)
+        theirs = subprocess.run(["git", "-C", self.remote, "commit-tree", "-p", "sent", "-m", "theirs", "sent^{tree}"], check=True,
+                                stdout=subprocess.PIPE, text=True, env=who).stdout.strip()
+        subprocess.run(["git", "-C", self.remote, "update-ref", "refs/heads/sent", theirs], check=True)
+        return theirs
+
+    def at_remote(self):
+        return subprocess.run(["git", "-C", self.remote, "rev-parse", "sent"], stdout=subprocess.PIPE, text=True).stdout.strip()
+
+    def test_if_somebody_else_pushed_first_git_says_so(self):
+        theirs = self.somebody_else_pushes()
+        self.commit(GOOD, GOOD)
+        rc, out, _ = self.push()
+        self.assertIn("commit emails ok", out)
+        self.assertIn("fetch first", out)
+        self.assertEqual((rc, self.at_remote()), (1, theirs), out)
+
+    def test_if_somebody_else_pushed_first_the_whole_history_is_checked(self):
+        """Also with a forced push, which would go through."""
+        theirs = self.somebody_else_pushes()
+        self.commit(BAD, GOOD)
+        self.commit(GOOD, GOOD)
+        for to in ("HEAD:refs/heads/sent", "+HEAD:refs/heads/sent"):
+            rc, out, _ = self.push(to=to)
+            self.assertIn("is not a GitHub noreply address", out)
+            self.assertEqual((rc, self.at_remote()), (1, theirs), out)
 
 
 if __name__ == "__main__":
