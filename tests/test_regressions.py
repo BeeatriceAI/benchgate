@@ -157,12 +157,18 @@ class T(unittest.TestCase):
 
     def test_an_empty_metrics_url_does_not_switch_the_gate_off(self):
         """`--metrics-url "$URL"` with URL unset must not run ungated against a shared server."""
-        for flag in ("--metrics-url", "--key-file"):
-            for value in ("", "  "):
-                with self.subTest(flag=flag, value=value):
-                    rc, text, posts = self.run_with_key("", flag, value)
-                    self.assertEqual((rc, posts), (2, 0), text)
-                    self.assertIn(flag + " was given an empty value", text)
+        for value in ("", "  "):
+            with self.subTest(value=value):
+                rc, text, posts = self.run_with_key("", "--metrics-url", value)
+                self.assertEqual((rc, posts), (2, 0), text)
+                self.assertIn("--metrics-url was given an empty value", text)
+
+    def test_an_empty_key_file_value_is_refused(self):
+        for value in ("", "  "):
+            with self.subTest(value=value):
+                rc, text, posts = self.run_with_key("", "--key-file", value)
+                self.assertEqual((rc, posts), (2, 0), text)
+                self.assertIn("--key-file was given an empty value", text)
 
     def test_a_key_file_that_cannot_be_opened_is_refused_without_a_traceback(self):
         with tempfile.TemporaryDirectory() as d:

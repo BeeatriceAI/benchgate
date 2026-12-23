@@ -625,9 +625,9 @@
   "fixed": "2026-12-23",
   "commit": "19b3763",
   "file": "benchgate.py",
-  "what": "An empty `--metrics-url` (a shell variable that was not set) ran the benchmark with the gate off; an empty `--key-file` was ignored.",
+  "what": "An empty `--metrics-url` (a shell variable that was not set) ran the benchmark with the gate off.",
   "test": "test_regressions.T.test_an_empty_metrics_url_does_not_switch_the_gate_off",
-  "fails_with": "was given an empty value",
+  "fails_with": "(0, 1) != (2, 0)",
   "fails_at": "self.assertEqual((rc, posts), (2, 0), text)",
   "undo": [
    {
