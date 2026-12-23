@@ -17,6 +17,10 @@ Not run against a live llama.cpp or vLLM server: tested on synthetic pages.
 - Tests: the test for a cut connection did not cut one; it does now.
 - Fixed: on Linux the pre-push hook never ran after the `cp` in the README, because the file was not marked as executable; git ignored it and pushed. If you installed it before, copy it again.
 - Changed: the hook refuses the push when it finds no Python. Before, it said so and let the push through. `git push --no-verify` skips the hook.
+- Fixed: a key file that starts with a byte order mark works now. The message for a key that is refused says what is allowed: printable ASCII characters only.
+- Fixed: the pre-push hook refused every push if `python3` was only a placeholder that prints a hint, as Windows can have. It now takes the first of `python3` and `python` that runs. Copy the hook again to get this.
+- Fixed: if somebody else had pushed first, the hook stopped with `bad object`. It now checks the whole history, and git then says to fetch.
+- Fixed: the hook did not look at the tagger address of an annotated tag that is pushed, only at commits. A tag with another address is refused now.
 - Fixed: the access key could be saved in the output file as part of an error: when a server repeated it in an error event or in the status line, or when `BENCHGATE_KEY` ended in a line break (then Python's own error quoted it). A line end is now cut off, a key that cannot be sent is refused with exit 2, and the key is replaced by `[key]` where it appears word for word. With Python warnings switched on, a refused request could also print it; that request is now closed. If you have older output files with such errors, check them before you share them.
 - Added: GUARANTEES.md, a table of what the tool promises and the test for each promise, checked by `tests/test_guarantees.py`. That prompt, answer and key stay out of the output, and that `summarize` drops rows that are not results, had no test before.
 
