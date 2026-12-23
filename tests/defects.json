@@ -478,5 +478,24 @@
     ]
    }
   ]
+ },
+ {
+  "id": "key-in-a-warning",
+  "fixed": "2026-12-23",
+  "commit": "18baf65",
+  "file": "benchgate.py",
+  "what": "A refused request was left open. With warnings switched on, newer Python versions then print it with the server's text, which can hold the key.",
+  "test": "test_regressions.T.test_a_refused_request_is_closed",
+  "fails_with": "the refused request was left open",
+  "undo": [
+   {
+    "fixed": [
+     "                    e.close()                       # else"
+    ],
+    "before": [
+     "                    pass  # else"
+    ]
+   }
+  ]
  }
 ]
