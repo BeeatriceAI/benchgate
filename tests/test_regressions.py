@@ -201,6 +201,25 @@ class T(unittest.TestCase):
             rc, runs, _ = self.bench([IDLE % 0], words=("10", "20"), events=[TOK, TOK, use])
             self.assertEqual([(r["status"], r["prompt_tokens"], r["completion_tokens"]) for r in runs], [("ok", None, None)] * 2, bad)
 
+    def test_tokens_that_may_be_our_own_are_not_blamed_on_other_clients(self):
+        no_usage = [TOK, b"data: [DONE]\n\n"]
+        for events, pages, expected in (
+                ([TOK], [1000, 1000, 7000], ["error", "deferred"]),                         # cut, so no usage event
+                (no_usage, [1000, 1000, 7000], ["contaminated", "deferred"])):              # the server sends none
+            rc, runs, _ = self.bench([IDLE % p for p in pages], words=("10", "20"), events=events)
+            self.assertEqual([r["status"] for r in runs], expected)
+            self.assertEqual(runs[1]["reason"], "6000 prompt tokens since start are not known to be ours: from other clients, "
+                                                "or from our own 1 request(s) without a token count")
+
+    def test_other_clients_are_named_when_all_our_own_tokens_are_known(self):
+        rc, runs, _ = self.bench([IDLE % 1000, IDLE % 1000, IDLE % 90000])
+        self.assertEqual(runs[0]["reason"], "other clients sent 88900 prompt tokens since start")
+        no_usage = [TOK, b"data: [DONE]\n\n"]     # a restart gives a new start value, and the count of such requests starts again
+        rc, runs, _ = self.bench([IDLE % 9000, IDLE % 9000, IDLE % 9000, IDLE % 10, IDLE % 5010],
+                                 words=("10", "20", "30"), events=no_usage)
+        self.assertEqual([r["status"] for r in runs], ["ok", "contaminated", "deferred"])
+        self.assertIn("our own 1 request(s)", runs[1]["reason"])
+
 
 class Cycle2(unittest.TestCase):
     def run_cli(self, argv):
