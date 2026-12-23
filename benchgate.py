@@ -220,7 +220,11 @@ def cmd_run(a) -> int:
     key = os.environ.get("BENCHGATE_KEY")
     if a.key_file:
         with open(a.key_file, encoding="utf-8-sig") as f:       # some Windows editors add a byte order mark
-            key = f.read()
+            try:
+                key = f.read()
+            except UnicodeDecodeError:                          # for example UTF-16; the traceback would quote a byte
+                print("the key file is not UTF-8 text; save the key file as UTF-8 (or ASCII)", file=sys.stderr)
+                return 2
     key = (key or "").strip()
     if key and not (key.isascii() and key.isprintable()):       # Python's own error would quote it
         print("the access key may hold only printable ASCII characters (no line break inside it)", file=sys.stderr)
