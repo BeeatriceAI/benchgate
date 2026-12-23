@@ -37,7 +37,7 @@ import urllib.error
 import urllib.request
 import uuid
 
-__version__ = "0.2.0"
+__version__ = "0.3.0.dev0"
 WORDS = ("alfa bravo charlie delta echo foxtrot golf hotel india juliet kilo lima mike "
          "november oscar papa quebec romeo sierra tango uniform victor whiskey xray "
          "yankee zulu").split()
@@ -81,7 +81,7 @@ def fetch_metrics(url: str, timeout: float = 10.0) -> dict:
 
 
 def busy_reason(now: dict | None, start: dict | None, own_prompt_tokens: float = 0.0,
-                max_foreign_prompt_tokens: float = 1500.0) -> str | None:
+                max_foreign_prompt_tokens: float = 1500.0, uncounted: int = 0) -> str | None:
     """Return None if it is safe to send a request, else why not. Fails closed."""
     if not now:
         return "metrics unreadable (fail closed)"
@@ -93,7 +93,7 @@ def busy_reason(now: dict | None, start: dict | None, own_prompt_tokens: float =
         return "running/waiting metrics are not finite numbers (fail closed)"
     if active > 0:
         return "%d request(s) running or waiting" % active
-    return foreign_reason(now, start, own_prompt_tokens, max_foreign_prompt_tokens)
+    return foreign_reason(now, start, own_prompt_tokens, max_foreign_prompt_tokens, uncounted)
 
 
 def engine_of(page: dict):
@@ -101,14 +101,19 @@ def engine_of(page: dict):
     return next((n for n in ENGINES.values() if n[0] in page and n[1] in page), None)
 
 
-def foreign_reason(now: dict, start: dict | None, own_prompt_tokens: float, limit: float) -> str | None:
-    """Why other clients' prompt tokens make this moment unusable, else None. An engine that never
-    published a prompt token counter is not checked."""
+def foreign_reason(now: dict, start: dict | None, own_prompt_tokens: float, limit: float,
+                   uncounted: int = 0) -> str | None:
+    """Why prompt tokens that are not known to be ours make this moment unusable, else None. An engine
+    that never published a prompt token counter is not checked. uncounted: how many of our own requests
+    ended without a token count (failed, or the server sent none), so that these tokens may be ours."""
     names = engine_of(now)
     if start and names and names[2] in start:
         foreign = (now.get(names[2], math.nan) - start[names[2]]) - own_prompt_tokens
         if not math.isfinite(foreign):
             return "prompt token counter disappeared or is not a number"
+        if foreign > limit and uncounted:
+            return ("%d prompt tokens since start are not known to be ours: from other clients, or from our own "
+                    "%d request(s) without a token count" % (foreign, uncounted))
         if foreign > limit:
             return "other clients sent %d prompt tokens since start" % foreign
     return None
@@ -120,7 +125,8 @@ def counter_fell(now: dict | None, last: dict | None) -> bool:
     return bool(names and last and now.get(names[2], math.nan) < last.get(names[2], math.nan))
 
 
-def after_reason(sample, start: dict | None, last: dict | None, own_prompt_tokens: float, limit: float, settle_s: float) -> str | None:
+def after_reason(sample, start: dict | None, last: dict | None, own_prompt_tokens: float, limit: float, settle_s: float,
+                 uncounted: int = 0) -> str | None:
     """Why the request that just ended was not alone on the server, else None. Our own request may
     still be listed for a moment, so ONE active request is given settle_s seconds to disappear."""
     deadline = time.perf_counter() + settle_s
@@ -137,13 +143,23 @@ def after_reason(sample, start: dict | None, last: dict | None, own_prompt_token
         time.sleep(0.1)
     if counter_fell(now, last):
         return "prompt token counter fell during the request (engine restarted?)"
-    return foreign_reason(now, start, own_prompt_tokens, limit)
+    return foreign_reason(now, start, own_prompt_tokens, limit, uncounted)
 
 
 def make_prompt(words: int) -> str:
     nonce = "%09d" % (uuid.uuid4().int % 10**9)
     filler = " ".join(WORDS[i % len(WORDS)] for i in range(words))
     return "Reference %s. Read the list below, then write a short plain summary of it.\n%s" % (nonce, filler)
+
+
+def _obj(v) -> dict:
+    """v if it is a JSON object, else an empty one: a server may send null, text or a list in its place."""
+    return v if isinstance(v, dict) else {}
+
+
+def _count(v):
+    """v if it can be a token count, else None."""
+    return v if type(v) in (int, float) and 0 <= v < 1e15 else None
 
 
 def one_request(base: str, model: str, prompt: str, max_tokens: int, key: str | None, timeout: float = 600.0) -> dict:
@@ -169,16 +185,19 @@ def one_request(base: str, model: str, prompt: str, max_tokens: int, key: str | 
                 continue
             try:
                 d = json.loads(line[5:])
-            except ValueError:
+            except (ValueError, RecursionError):
                 continue
+            ended = ended or d == "[DONE]"      # the end line, sent with quotes
+            d = _obj(d)
             if d.get("error"):
                 raise ValueError("server sent an error event: %s" % str(d["error"])[:150])
-            if d.get("usage"):
+            if _obj(d.get("usage")):
                 usage = d["usage"]
                 ended = ended or not d.get("choices")      # with choices it may be a running count
-            choice = (d.get("choices") or [{}])[0]
+            choices = d.get("choices")
+            choice = _obj(choices[0]) if isinstance(choices, list) and choices else {}
             ended = ended or bool(choice.get("finish_reason"))
-            ch = choice.get("delta") or {}
+            ch = _obj(choice.get("delta"))
             if ch.get("content") or ch.get("reasoning_content") or ch.get("reasoning"):
                 if first is None:
                     first = time.perf_counter()
@@ -188,9 +207,9 @@ def one_request(base: str, model: str, prompt: str, max_tokens: int, key: str | 
         raise ValueError("the stream ended without any content")
     if not ended:
         raise ValueError("no sign that the answer is complete ([DONE], finish_reason or a usage event)")
-    ctoks = usage.get("completion_tokens")
+    ctoks = _count(usage.get("completion_tokens"))
     res = {"ttft_s": round(first - t0, 3), "e2e_s": round(t1 - t0, 3),
-           "prompt_tokens": usage.get("prompt_tokens"), "completion_tokens": ctoks,
+           "prompt_tokens": _count(usage.get("prompt_tokens")), "completion_tokens": ctoks,
            "stream_content_chunks": chunks}
     if ctoks and ctoks > 1 and t1 > first:
         res["decode_tokens_per_s"] = round((ctoks - 1) / (t1 - first), 2)
@@ -212,7 +231,7 @@ def cmd_run(a) -> int:
     start = sample() if a.metrics_url else None
     out = {"benchgate_version": __version__, "utc_start": dt.datetime.now(dt.timezone.utc).isoformat(),
            "model": a.model, "gated": bool(a.metrics_url), "max_tokens": a.max_tokens, "runs": []}
-    own = 0.0
+    own, uncounted = 0.0, 0
     last = start
     for words in a.words:
         for rep in range(a.repeat):
@@ -220,9 +239,9 @@ def cmd_run(a) -> int:
             if a.metrics_url:
                 now = sample()
                 if start is None or counter_fell(now, last):
-                    start, own = now, 0.0        # first readable page, or first page after an engine restart
+                    start, own, uncounted = now, 0.0, 0      # first readable page, or first page after an engine restart
                 last = now or last
-                why = busy_reason(now, start, own, a.max_foreign_prompt_tokens)
+                why = busy_reason(now, start, own, a.max_foreign_prompt_tokens, uncounted)
                 if why:
                     row.update(status="deferred", reason=why)
                     out["runs"].append(row)
@@ -231,14 +250,16 @@ def cmd_run(a) -> int:
             try:
                 row.update(one_request(a.base, a.model, make_prompt(words), a.max_tokens, key))
                 row["status"] = "ok"
-                own += row.get("prompt_tokens") or 0
+                own += row["prompt_tokens"] or 0
+                uncounted += row["prompt_tokens"] is None
                 if a.metrics_url:
-                    why = after_reason(sample, start, last, own, a.max_foreign_prompt_tokens, a.settle)
+                    why = after_reason(sample, start, last, own, a.max_foreign_prompt_tokens, a.settle, uncounted)
                     if why:
                         row.update(status="contaminated", reason=why)
                         print("contaminated (%d words): %s" % (words, why), file=sys.stderr)
             except NET_ERRORS as e:
                 row.update(status="error", reason=str(e)[:200])
+                uncounted += 1
             out["runs"].append(row)
             time.sleep(a.pause)
     with open(a.out, "w", encoding="utf-8") as f:
