@@ -263,6 +263,8 @@ def cmd_run(a) -> int:
                         print("contaminated (%d words): %s" % (words, why), file=sys.stderr)
             except NET_ERRORS as e:
                 why = str(e)
+                if isinstance(e, urllib.error.HTTPError):
+                    e.close()                       # else newer Python versions print it in a warning, with the key
                 if key:                             # the server can repeat the key; remove it before the cut
                     why = why.replace(key, "[key]")
                 row.update(status="error", reason=why[:200])

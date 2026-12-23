@@ -1,7 +1,7 @@
 """Regression tests for the 2026-12-22 reviews: ways the busy gate could call a busy or unknown server
 idle, or save a request that measured nothing. Two describe behaviour that was already right on 0.1.0:
 the error and empty page, and the run without a metrics URL."""
-import contextlib, io, json, os, sys, tempfile, threading, unittest
+import contextlib, io, json, os, sys, tempfile, threading, unittest, urllib.error, warnings
 from unittest import mock
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
@@ -98,7 +98,8 @@ class T(unittest.TestCase):
         self.addCleanup(s.srv.server_close)
         self.addCleanup(s.srv.shutdown)
         with tempfile.TemporaryDirectory() as d, mock.patch.dict(os.environ, BENCHGATE_KEY=key), \
-                contextlib.redirect_stdout(io.StringIO()) as said, contextlib.redirect_stderr(said):
+                contextlib.redirect_stdout(io.StringIO()) as said, contextlib.redirect_stderr(said), warnings.catch_warnings():
+            warnings.simplefilter("ignore")             # see test_a_refused_request_is_closed
             out = os.path.join(d, "o.json")
             rc = bg.main(["run", "--base", s.url + "/v1", "--model", "m", "--words", "30", "--pause", "0", "--out", out])
             if not os.path.exists(out):
@@ -114,6 +115,12 @@ class T(unittest.TestCase):
         rc, text, _ = self.run_with_key("example-key-123", refuse="no access for example-key-123")
         self.assertNotIn("example-key-123", text)
         self.assertIn("no access for [key]", text)
+
+    def test_a_refused_request_is_closed(self):
+        """Newer Python versions print an unclosed one as a warning, with the server's text and so with the key."""
+        with mock.patch.object(urllib.error.HTTPError, "close") as close:
+            self.run_with_key("example-key-123", refuse="no access for example-key-123")
+        self.assertTrue(close.called, "the refused request was left open")
 
     def test_a_key_that_cannot_be_sent_is_refused_and_not_shown(self):
         rc, text, posts = self.run_with_key("example\nkey-123")
