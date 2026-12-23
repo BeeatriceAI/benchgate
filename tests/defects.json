@@ -510,11 +510,30 @@
    {
     "fixed": [
      "py=   # the first one that runs: on Windows, python3 can be a placeholder that only prints a hint",
-     "for c in python3 python; do \"$c\" -c \"\" </dev/null >/dev/null 2>&1 && { py=$c; break; }; done",
+     "for c in python3 python; do \"$c\" -c \"import sys; sys.exit(42)\" </dev/null >/dev/null 2>&1; [ $? = 42 ] && { py=$c; break; }; done",
      "[ -n \"$py\" ] || { echo"
     ],
     "before": [
      "py=$(command -v python3 || command -v python) || { echo"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "hook-trusts-exit-code-0",
+  "fixed": "2026-12-23",
+  "commit": "9c93cf5",
+  "file": "tools/hooks/pre-push",
+  "what": "The fix for hook-takes-a-placeholder took any program that ended with exit code 0 for Python, so a placeholder like that let the push through unchecked. (review)",
+  "test": "test_commit_email_check.RealPush.test_a_hint_that_reports_success_is_not_taken_for_python",
+  "fails_with": "(0, True) != (1, False)",
+  "undo": [
+   {
+    "fixed": [
+     "for c in python3 python; do \"$c\" -c \"import sys; sys.exit(42)\" </dev/null >/dev/null 2>&1; [ $? = 42 ] && { py=$c; break; }; done"
+    ],
+    "before": [
+     "for c in python3 python; do \"$c\" -c \"\" </dev/null >/dev/null 2>&1 && { py=$c; break; }; done"
     ]
    }
   ]
