@@ -23,6 +23,7 @@ Real defects of this repository, each with the commit that fixed it and the test
 | guard-skips-pull-requests | The commit e-mail check in CI passed a pull request without looking at its commits: there is no local branch there, and only branches and tags were checked. | `c428f2f` | `test_commit_email_check.Guard.test_a_commit_that_is_on_no_local_branch_is_checked` |
 | key-in-error-text | If a server repeated the access key in an error event, the key was saved in the output file. | `1782732` | `test_regressions.T.test_prompt_answer_and_key_are_not_in_the_output` |
 | hook-skips-without-python | The pre-push hook let a push through without any check when it found no Python. | `1782732` | `test_commit_email_check.RealPush.test_the_hook_stops_the_push_if_it_finds_no_python` |
+| key-in-other-errors | The first fix for key-in-error-text covered only error events: the key was still saved if it ended in a line break or if a server put it in the status line. (review) | `d2abd8e` | `test_regressions.T.test_the_key_is_in_no_saved_error` |
 
 One more defect is not in the table, because it is a file mode and not a text: `tools/hooks/pre-push` was not marked as executable, so on Linux git ignored the hook after the `cp` in the README and pushed without a check (macOS not tried). Found on 2026-12-22 by the first test that makes a real `git push`; the three tests `test_the_hook_...` in `tests/test_commit_email_check.py` fail on Linux without the mode.
 

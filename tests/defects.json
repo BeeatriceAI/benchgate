@@ -450,5 +450,33 @@
     ]
    }
   ]
+ },
+ {
+  "id": "key-in-other-errors",
+  "fixed": "2026-12-23",
+  "commit": "d2abd8e",
+  "file": "benchgate.py",
+  "what": "The first fix for key-in-error-text covered only error events: the key was still saved if it ended in a line break or if a server put it in the status line. (review)",
+  "test": "test_regressions.T.test_the_key_is_in_no_saved_error",
+  "fails_with": "'example-key-123' unexpectedly found in",
+  "undo": [
+   {
+    "fixed": [
+     "    key = (key or \"\").strip()",
+     "    if key and not (key.isascii() and key.isprintable()):       # Python's own error would quote it"
+    ],
+    "before": [
+     "    if False:"
+    ]
+   },
+   {
+    "fixed": [
+     "                    why = why.replace(key, \"[key]\")"
+    ],
+    "before": [
+     "                    pass"
+    ]
+   }
+  ]
  }
 ]
