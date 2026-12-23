@@ -2,11 +2,15 @@
 
 ## Unreleased
 Not run against a live llama.cpp or vLLM server: tested on synthetic pages.
+- **Fixed, may need action:** an answer that broke off between two events was saved as `ok`. A row is now an `error` unless the stream had a `[DONE]` line, a `finish_reason` or a usage event; a server that sends none of the three always gives `error`.
 - Fixed: `counters` on llama.cpp stored nothing, exited 0, and the report showed 0.00 tokens per second. It now reads llama.cpp's token counters.
 - Changed: `counters` exits 1 and writes nothing when the page is unreadable or has no known counter.
 - Changed: `counters --report` prints `not measured` for anything a server did not publish (before: `0` or `nan`). Scripts that parse the numbers must handle it.
 - Changed: `summarize` adds two columns at the end, `gated` and `benchgate_version`, so ungated rows can be told apart. Readers that expect exactly eight columns must change.
 - Changed: SECURITY.md no longer points to a report button that is not switched on.
+- Fixed: the commit e-mail check in CI looked only at tags for a pull request, because there is no local branch; it now checks HEAD too.
+- Added: DEFECTS.md, and `tools/revert_check.py`, which undoes each listed fix and checks that its regression test then fails.
+- Tests: the test for a cut connection did not cut one; it does now.
 
 ## 0.2.0 - 2026-12-22 (first tagged release)
 - Fixed: a metrics page without the running or waiting numbers (another engine, a renamed metric) looked idle, so the benchmark ran on a busy server. It is now refused.

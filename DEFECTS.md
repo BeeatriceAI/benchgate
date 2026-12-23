@@ -1,0 +1,32 @@
+# Defects found and fixed
+
+Real defects of this repository, each with the commit that fixed it and the test that watches for it. The first commit is from 2026-12-04. All of these were found in our own reviews and testing and fixed on 2026-12-22; none came from a user report. Rows marked "review" are gaps that a second review found in an earlier fix before that fix was merged; the gap itself can be older than that fix.
+
+| Id | What went wrong | Fix commit | Regression test |
+|---|---|---|---|
+| unknown-metrics-look-idle | A metrics page without the running or waiting numbers looked idle, so a request was sent to a server that could be busy. | `9d33fe7` | `test_regressions.T.test_unknown_or_partial_metric_names_are_refused` |
+| nan-looks-idle | `NaN` as the number of running requests looked idle. | `9d33fe7` | `test_regressions.T.test_nan_is_not_idle` |
+| skipped-metric-lines | A metric line with a timestamp, or with `}` inside a label value, was skipped, so its running requests were not seen. | `9d33fe7` | `test_regressions.T.test_the_value_of_a_line_with_timestamp_or_brace_in_label_is_read` |
+| no-token-check-after-failed-read | If the first metrics read failed, the check for other clients' tokens was off for the whole run. | `9d33fe7` | `test_regressions.T.test_first_metrics_read_failing_does_not_switch_off_the_foreign_token_check` |
+| empty-answer-saved-as-ok | An error event in the stream, or a stream without content, was saved as `ok`. | `9d33fe7` | `test_regressions.T.test_error_event_and_empty_stream_are_errors` |
+| cut-connection-loses-rows | A connection cut inside a chunk of the response stopped the program, and the rows already measured were lost. | `9d33fe7` | `test_regressions.T.test_cut_connection_keeps_the_other_rows` |
+| null-delta-loses-rows | An event with `"delta": null` stopped the program in the same way. | `9d33fe7` | `test_regressions.T.test_an_event_with_a_null_delta_does_not_stop_the_program` |
+| busy-after-request-not-seen | The first version of the check after a request looked only at token counts, not at requests still running or waiting. (review) | `201afc1` | `test_regressions.T.test_users_still_running_after_a_request_mark_it_contaminated` |
+| restart-switches-check-off | After an engine restart the token counter was lower than the start value, so other clients' tokens were no longer noticed. | `201afc1` | `test_regressions.T.test_engine_restart_does_not_switch_off_the_token_check` |
+| lost-token-counter | A token counter that disappeared, or became `NaN`, during a request counted as clean. (review) | `201afc1` | `test_regressions.T.test_token_counter_that_disappears_or_is_not_a_number_is_not_clean` |
+| counters-store-nothing | `counters` on a page without a known counter stored an empty row and exited 0. | `5661856` | `test_regressions.Cycle2.test_a_page_with_no_known_counter_records_nothing_and_fails` |
+| counters-miss-llama-cpp | `counters` did not read the llama.cpp token counters, although the busy gate already knew that engine. | `5661856` | `test_regressions.Cycle2.test_llama_cpp_counters_are_recorded_and_reported` |
+| missing-shown-as-zero | `counters --report` printed 0 for a value that the server had not published. | `5661856` | `test_regressions.Cycle2.test_a_missing_counter_is_not_measured_not_zero` |
+| early-end-saved-as-ok | An answer that was cut off between two events was saved as `ok`. Found while writing the test for cut-connection-loses-rows. | `bac012f` | `test_regressions.T.test_an_answer_without_any_sign_of_its_end_is_an_error` |
+| guard-skips-pull-requests | The commit e-mail check in CI passed a pull request without looking at its commits: there is no local branch there, and only branches and tags were checked. | `c428f2f` | `test_commit_email_check.Guard.test_a_commit_that_is_on_no_local_branch_is_checked` |
+
+Check it yourself:
+
+```
+python tools/revert_check.py             # undo each fix in a temporary copy
+python tools/revert_check.py --history   # use the file from git before and at each fix commit
+```
+
+For every row the named test has to fail without the fix, with the expected message, and pass with it. The test suite runs the first command; CI also runs the second. The undone passages are in `tests/defects.json`; they bring the old behaviour back, but are not always the old code word for word. The second command uses the real old file.
+
+What this does not show: that the list is complete, that a defect cannot come back in a form the test does not cover, or that there are no others.

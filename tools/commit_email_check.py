@@ -47,7 +47,8 @@ def allowed(email, extra):
 
 def scan(repo, revs=None, extra=frozenset(), tags=True):
     """Return a list of (sha7, role) for every disallowed address."""
-    revs = revs or ["--branches", "--tags"]
+    everything = not revs
+    revs = revs or ["HEAD", "--branches", "--tags"]      # HEAD: CI has no local branch for a pull request
     bad = []
     out = git(repo, "log", "--format=%H%x09%ae%x09%ce", *revs)
     for line in out.splitlines():
@@ -59,7 +60,7 @@ def scan(repo, revs=None, extra=frozenset(), tags=True):
             bad.append((sha[:7], "author"))
         if not allowed(ce, extra):
             bad.append((sha[:7], "committer"))
-    if tags and revs == ["--branches", "--tags"]:
+    if tags and everything:
         out = git(repo, "for-each-ref", "refs/tags", "--format=%(refname:short)%09%(taggeremail)")
         for line in out.splitlines():
             name, _, em = line.partition("\t")
@@ -88,7 +89,7 @@ def pre_push_revs(lines):
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("repo", nargs="?", default=".")
-    ap.add_argument("--rev", action="append", help="limit to these revisions (default: all branches and tags)")
+    ap.add_argument("--rev", action="append", help="limit to these revisions (default: HEAD, all branches and tags)")
     ap.add_argument("--allow-file", help="extra exact addresses (default: REPO/.commit-email-allow)")
     ap.add_argument("--pre-push", action="store_true", help="read git pre-push hook lines on stdin")
     a = ap.parse_args(argv)

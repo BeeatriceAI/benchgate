@@ -15,7 +15,7 @@ USE = {"choices": [], "usage": {"prompt_tokens": 100, "completion_tokens": 2}}
 
 class Server:
     """/metrics serves pages in order (the last one repeats); a chat request streams the given events."""
-    def __init__(self, pages, events=(TOK, TOK, USE), broken_length=False):
+    def __init__(self, pages, events=(TOK, TOK, USE), cut=False, promise=0):
         pages = list(pages)
         self.posts = 0
         outer = self
@@ -34,11 +34,16 @@ class Server:
                 outer.posts += 1
                 self.rfile.read(int(self.headers["Content-Length"]))
                 self.send_response(200)
-                if broken_length:
-                    self.send_header("Content-Length", "99999")
+                if promise:
+                    self.send_header("Content-Length", str(promise))
+                if cut:
+                    self.send_header("Transfer-Encoding", "chunked")
                 self.end_headers()
                 for e in events:
-                    self.wfile.write(("data: " + json.dumps(e) + "\n\n").encode())
+                    data = e if isinstance(e, bytes) else ("data: " + json.dumps(e) + "\n\n").encode()
+                    self.wfile.write(b"%x\r\n%s\r\n" % (len(data), data) if cut else data)
+                if cut == "inside":
+                    self.wfile.write(b"50\r\ndata: {")       # says 80 bytes, sends 7, then closes
 
         self.srv = ThreadingHTTPServer(("127.0.0.1", 0), H)
         threading.Thread(target=self.srv.serve_forever, daemon=True).start()
@@ -87,6 +92,12 @@ class T(unittest.TestCase):
         self.assertRefused('vllm:num_requests_running{m="a"} 3 1766400000000\nvllm:num_requests_waiting 0\n')
         self.assertRefused('vllm:num_requests_running{m="a}b"} 3\nvllm:num_requests_waiting 0\n')
 
+    def test_the_value_of_a_line_with_timestamp_or_brace_in_label_is_read(self):
+        """The test above also passes when such a line is skipped, because a page without it is refused."""
+        for line in ('{m="a"} 3 1766400000000', '{m="a}b"} 3', " 3 1766400000000"):
+            page = bg.parse_metrics("vllm:num_requests_running" + line + "\n")
+            self.assertEqual(page.get("vllm:num_requests_running"), 3.0, line)
+
     def test_llama_cpp_names_work(self):
         self.assertRefused(LLAMA % 2)
         rc, runs, _ = self.bench([LLAMA % 0])
@@ -103,7 +114,8 @@ class T(unittest.TestCase):
     def test_users_still_running_after_a_request_mark_it_contaminated(self):
         busy = "vllm:num_requests_running %d\nvllm:num_requests_waiting %d\nvllm:prompt_tokens_total 1900\n"
         for running, waiting in ((8, 4), (0, 1), (1, 0)):
-            rc, runs, _ = self.bench([IDLE % 1000, IDLE % 1000, busy % (running, waiting)], "--settle", "0.3")
+            rc, runs, _ = self.bench([IDLE % 1000, IDLE % 1000, busy % (running, waiting)],
+                                    *(("--settle", "0.3") if (running, waiting) == (1, 0) else ()))
             self.assertEqual((rc, runs[0]["status"]), (1, "contaminated"), (running, waiting))
 
     def test_our_own_request_may_take_a_moment_to_leave_the_metrics(self):
@@ -133,7 +145,39 @@ class T(unittest.TestCase):
             self.assertEqual((rc, runs[0]["status"]), (1, "error"), ev)
 
     def test_cut_connection_keeps_the_other_rows(self):
-        rc, runs, _ = self.bench([IDLE % 0], words=("10", "20"), broken_length=True, events=[{"choices": [{"delta": None}]}])
+        rc, runs, _ = self.bench([IDLE % 0], words=("10", "20"), cut="inside")
+        self.assertEqual([r["status"] for r in runs], ["error", "error"])
+
+    def test_an_answer_without_any_sign_of_its_end_is_an_error(self):
+        half = b'data: {"choices": [{"delta": {"content": "to'
+        running_usage = dict(TOK, usage={"prompt_tokens": 100, "completion_tokens": 1})     # some servers count along
+        for how in (dict(cut="between", events=[TOK, TOK]), dict(promise=9999, events=[TOK, TOK]), dict(events=[TOK, half]),
+                    dict(events=[TOK, dict(TOK, usage=None)]), dict(events=[running_usage]),
+                    dict(events=[{"choices": [{"delta": {"content": "[DONE]"}, "finish_reason": None}]}])):
+            rc, runs, _ = self.bench([IDLE % 0], **how)
+            self.assertEqual((rc, runs[0]["status"]), (1, "error"), how)
+            self.assertIn("no sign", runs[0]["reason"])
+
+    def test_complete_answers_in_known_formats_are_ok(self):
+        """The first two follow the vLLM and llama.cpp server source (read 2026-12-22); nothing is recorded from a server."""
+        def ev(delta, finish=None, **kw):
+            return dict({"choices": [{"index": 0, "delta": delta, "finish_reason": finish}]}, **kw)
+        usage, done = USE["usage"], b"data: [DONE]\n\n"
+        formats = {
+            "vLLM": [ev({"role": "assistant", "content": ""}), ev({"content": "a"}), ev({"content": "b"}, "length"), USE, done],
+            "llama.cpp": [ev({"role": "assistant", "content": None}), ev({"content": "a"}), ev({}, "stop"), dict(USE, timings={}), done],
+            "usage in the last chunk": [ev({"content": "a"}), ev({}, "stop", usage=usage), done],
+            "no usage": [ev({"content": "a"}), ev({}, "stop"), done],
+            "only DONE": [TOK, b"data:[DONE]\r\n\r\n"],
+            "only finish_reason": [TOK, ev({}, "stop")],
+            "only usage": [TOK, USE],
+        }
+        for name, events in formats.items():
+            rc, runs, _ = self.bench([IDLE % 0], events=events)
+            self.assertEqual((rc, runs[0]["status"]), (0, "ok"), (name, runs[0]))
+
+    def test_an_event_with_a_null_delta_does_not_stop_the_program(self):
+        rc, runs, _ = self.bench([IDLE % 0], words=("10", "20"), events=[{"choices": [{"delta": None}]}])
         self.assertEqual([r["status"] for r in runs], ["error", "error"])
 
 
