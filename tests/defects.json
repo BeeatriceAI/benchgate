@@ -1,0 +1,317 @@
+[
+ {
+  "id": "unknown-metrics-look-idle",
+  "fixed": "2026-12-22",
+  "commit": "9d33fe7",
+  "file": "benchgate.py",
+  "what": "A metrics page without the running or waiting numbers looked idle, so a request was sent to a server that could be busy.",
+  "test": "test_regressions.T.test_unknown_or_partial_metric_names_are_refused",
+  "fails_with": "!= (1, 'deferred', 0)",
+  "undo": [
+   {
+    "fixed": [
+     "        return \"no running and waiting metrics of a known engine (%s) on the page (fail closed)\" % \", \".join(ENGINES)",
+     "    active = now[names[0]] + now[names[1]]"
+    ],
+    "before": [
+     "        names = ENGINES[\"vllm\"]",
+     "    active = now.get(names[0], 0.0) + now.get(names[1], 0.0)"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "nan-looks-idle",
+  "fixed": "2026-12-22",
+  "commit": "9d33fe7",
+  "file": "benchgate.py",
+  "what": "`NaN` as the number of running requests looked idle.",
+  "test": "test_regressions.T.test_nan_is_not_idle",
+  "fails_with": "!= (1, 'deferred', 0)",
+  "undo": [
+   {
+    "fixed": [
+     "    if not math.isfinite(active):",
+     "        return \"running/waiting metrics are not finite numbers (fail closed)\"",
+     ""
+    ],
+    "before": [
+     ""
+    ]
+   }
+  ]
+ },
+ {
+  "id": "skipped-metric-lines",
+  "fixed": "2026-12-22",
+  "commit": "9d33fe7",
+  "file": "benchgate.py",
+  "what": "A metric line with a timestamp, or with `}` inside a label value, was skipped, so its running requests were not seen.",
+  "test": "test_regressions.T.test_the_value_of_a_line_with_timestamp_or_brace_in_label_is_read",
+  "fails_with": "None != 3.0",
+  "undo": [
+   {
+    "fixed": [
+     "_LINE = re.compile(r'^([a-zA-Z_:][a-zA-Z0-9_:]*)(\\{(?:[^\"}]|\"(?:[^\"\\\\]|\\\\.)*\")*\\})?\\s+(\\S+)(?:\\s+-?\\d+)?$')"
+    ],
+    "before": [
+     "_LINE = re.compile(r\"^([a-zA-Z_:][a-zA-Z0-9_:]*)(\\{[^}]*\\})?\\s+([0-9.eE+\\-]+|NaN|\\+Inf)$\")"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "no-token-check-after-failed-read",
+  "fixed": "2026-12-22",
+  "commit": "9d33fe7",
+  "file": "benchgate.py",
+  "what": "If the first metrics read failed, the check for other clients' tokens was off for the whole run.",
+  "test": "test_regressions.T.test_first_metrics_read_failing_does_not_switch_off_the_foreign_token_check",
+  "fails_with": "['ok', 'ok'] != ['ok', 'deferred']",
+  "undo": [
+   {
+    "fixed": [
+     "                if start is None or counter_fell(now, last):"
+    ],
+    "before": [
+     "                if start is not None and counter_fell(now, last):"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "empty-answer-saved-as-ok",
+  "fixed": "2026-12-22",
+  "commit": "9d33fe7",
+  "file": "benchgate.py",
+  "what": "An error event in the stream, or a stream without content, was saved as `ok`.",
+  "test": "test_regressions.T.test_error_event_and_empty_stream_are_errors",
+  "fails_with": "(0, 'ok') != (1, 'error')",
+  "undo": [
+   {
+    "fixed": [
+     "            if d.get(\"error\"):",
+     "                raise ValueError(\"server sent an error event: %s\" % str(d[\"error\"])[:150])",
+     ""
+    ],
+    "before": [
+     ""
+    ]
+   },
+   {
+    "fixed": [
+     "    if first is None:",
+     "        raise ValueError(\"the stream ended without any content\")",
+     ""
+    ],
+    "before": [
+     ""
+    ]
+   },
+   {
+    "fixed": [
+     "\"ttft_s\": round(first - t0, 3),"
+    ],
+    "before": [
+     "\"ttft_s\": round(first - t0, 3) if first else None,"
+    ]
+   },
+   {
+    "fixed": [
+     "    if ctoks and ctoks > 1 and t1 > first:"
+    ],
+    "before": [
+     "    if first and ctoks and ctoks > 1 and t1 > first:"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "cut-connection-loses-rows",
+  "fixed": "2026-12-22",
+  "commit": "9d33fe7",
+  "file": "benchgate.py",
+  "what": "A connection cut inside a chunk of the response stopped the program, and the rows already measured were lost.",
+  "test": "test_regressions.T.test_cut_connection_keeps_the_other_rows",
+  "fails_with": "IncompleteRead",
+  "undo": [
+   {
+    "fixed": [
+     "NET_ERRORS = (OSError, ValueError, http.client.HTTPException)"
+    ],
+    "before": [
+     "NET_ERRORS = (OSError, ValueError)"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "null-delta-loses-rows",
+  "fixed": "2026-12-22",
+  "commit": "9d33fe7",
+  "file": "benchgate.py",
+  "what": "An event with `\"delta\": null` stopped the program in the same way.",
+  "test": "test_regressions.T.test_an_event_with_a_null_delta_does_not_stop_the_program",
+  "fails_with": "AttributeError",
+  "undo": [
+   {
+    "fixed": [
+     ".get(\"delta\") or {}"
+    ],
+    "before": [
+     ".get(\"delta\", {})"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "busy-after-request-not-seen",
+  "fixed": "2026-12-22",
+  "commit": "201afc1",
+  "file": "benchgate.py",
+  "what": "The first version of the check after a request looked only at token counts, not at requests still running or waiting.",
+  "test": "test_regressions.T.test_users_still_running_after_a_request_mark_it_contaminated",
+  "fails_with": "(0, 'ok') != (1, 'contaminated')",
+  "undo": [
+   {
+    "fixed": [
+     "        if not (running == 1 and waiting == 0) or time.perf_counter() >= deadline:",
+     "            return \"%g request(s) running and %g waiting after the request\" % (running, waiting)",
+     "        time.sleep(0.1)"
+    ],
+    "before": [
+     "        break"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "restart-switches-check-off",
+  "fixed": "2026-12-22",
+  "commit": "201afc1",
+  "file": "benchgate.py",
+  "what": "After an engine restart the token counter was lower than the start value, so other clients' tokens were no longer noticed.",
+  "test": "test_regressions.T.test_engine_restart_does_not_switch_off_the_token_check",
+  "fails_with": "!= ['contaminated', 'contaminated']",
+  "undo": [
+   {
+    "fixed": [
+     "                if start is None or counter_fell(now, last):"
+    ],
+    "before": [
+     "                if start is None:"
+    ]
+   },
+   {
+    "fixed": [
+     "    if counter_fell(now, last):",
+     "        return \"prompt token counter fell during the request (engine restarted?)\"",
+     ""
+    ],
+    "before": [
+     ""
+    ]
+   }
+  ]
+ },
+ {
+  "id": "lost-token-counter",
+  "fixed": "2026-12-22",
+  "commit": "201afc1",
+  "file": "benchgate.py",
+  "what": "A token counter that disappeared, or became `NaN`, during a request counted as clean.",
+  "test": "test_regressions.T.test_token_counter_that_disappears_or_is_not_a_number_is_not_clean",
+  "fails_with": "(0, 'ok') != (1, 'contaminated')",
+  "undo": [
+   {
+    "fixed": [
+     "        if not math.isfinite(foreign):",
+     "            return \"prompt token counter disappeared or is not a number\"",
+     ""
+    ],
+    "before": [
+     ""
+    ]
+   }
+  ]
+ },
+ {
+  "id": "counters-store-nothing",
+  "fixed": "2026-12-22",
+  "commit": "5661856",
+  "file": "benchgate.py",
+  "what": "`counters` on a page without a known counter stored an empty row and exited 0.",
+  "test": "test_regressions.Cycle2.test_a_page_with_no_known_counter_records_nothing_and_fails",
+  "fails_with": "!= ([1], [])",
+  "undo": [
+   {
+    "fixed": [
+     "    if not v:",
+     ""
+    ],
+    "before": [
+     "    if False:",
+     ""
+    ]
+   }
+  ]
+ },
+ {
+  "id": "counters-miss-llama-cpp",
+  "fixed": "2026-12-22",
+  "commit": "5661856",
+  "file": "benchgate.py",
+  "what": "`counters` did not read the llama.cpp token counters, although the busy gate already knew that engine.",
+  "test": "test_regressions.Cycle2.test_llama_cpp_counters_are_recorded_and_reported",
+  "fails_with": "None != 50",
+  "undo": [
+   {
+    "fixed": [
+     "(GEN_TOK, \"llamacpp:tokens_predicted_total\")"
+    ],
+    "before": [
+     "(GEN_TOK,)"
+    ]
+   },
+   {
+    "fixed": [
+     "(PROMPT_TOK, \"llamacpp:prompt_tokens_total\")"
+    ],
+    "before": [
+     "(PROMPT_TOK,)"
+    ]
+   },
+   {
+    "fixed": [
+     "    if not v:",
+     ""
+    ],
+    "before": [
+     "    if False:",
+     ""
+    ]
+   }
+  ]
+ },
+ {
+  "id": "missing-shown-as-zero",
+  "fixed": "2026-12-22",
+  "commit": "5661856",
+  "file": "benchgate.py",
+  "what": "`counters --report` printed 0 for a value that the server had not published.",
+  "test": "test_regressions.Cycle2.test_a_missing_counter_is_not_measured_not_zero",
+  "fails_with": "not found in",
+  "undo": [
+   {
+    "fixed": [
+     "            return b - a",
+     "    return None"
+    ],
+    "before": [
+     "            return b - a",
+     "    return 0.0"
+    ]
+   }
+  ]
+ }
+]

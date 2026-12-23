@@ -25,10 +25,14 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
+          fetch-depth: 0        # the history check below reads old commits
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with: {python-version: "${{ matrix.python }}"}
       - name: Tests, including the commands and outputs in the README
         run: python -B -m unittest discover -s tests
+      - name: Each regression test fails on the real code before its fix and passes after it
+        if: matrix.python == '3.14'
+        run: python -B tools/revert_check.py --history
       - name: Install into a clean environment and run the command from another folder
         run: |
           python -m venv "$RUNNER_TEMP/v"

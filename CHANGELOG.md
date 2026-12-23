@@ -7,6 +7,8 @@ Not run against a live llama.cpp or vLLM server: tested on synthetic pages.
 - Changed: `counters --report` prints `not measured` for anything a server did not publish (before: `0` or `nan`). Scripts that parse the numbers must handle it.
 - Changed: `summarize` adds two columns at the end, `gated` and `benchgate_version`, so ungated rows can be told apart. Readers that expect exactly eight columns must change.
 - Changed: SECURITY.md no longer points to a report button that is not switched on.
+- Added: DEFECTS.md, and `tools/revert_check.py`, which undoes each listed fix and checks that its regression test then fails. No change to `benchgate.py`.
+- Tests: the test for a cut connection did not cut one; it does now. README: a response cut between two chunks is still saved as `ok`.
 
 ## 0.2.0 - 2026-12-22 (first tagged release)
 - Fixed: a metrics page without the running or waiting numbers (another engine, a renamed metric) looked idle, so the benchmark ran on a busy server. It is now refused.
