@@ -219,11 +219,11 @@ def one_request(base: str, model: str, prompt: str, max_tokens: int, key: str | 
 def cmd_run(a) -> int:
     key = os.environ.get("BENCHGATE_KEY")
     if a.key_file:
-        with open(a.key_file, encoding="utf-8") as f:
+        with open(a.key_file, encoding="utf-8-sig") as f:       # some Windows editors add a byte order mark
             key = f.read()
     key = (key or "").strip()
     if key and not (key.isascii() and key.isprintable()):       # Python's own error would quote it
-        print("the access key holds a character that cannot be sent, such as a line break", file=sys.stderr)
+        print("the access key may hold only printable ASCII characters (no line break inside it)", file=sys.stderr)
         return 2
 
     def sample():

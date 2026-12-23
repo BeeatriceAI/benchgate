@@ -497,5 +497,105 @@
     ]
    }
   ]
+ },
+ {
+  "id": "hook-takes-a-placeholder",
+  "fixed": "2026-12-23",
+  "commit": "323cdbc",
+  "file": "tools/hooks/pre-push",
+  "what": "If `python3` was only a placeholder that prints a hint, as Windows can have, the hook used it and refused every push, although `python` worked.",
+  "test": "test_commit_email_check.RealPush.test_a_python3_that_only_prints_a_hint_is_passed_over",
+  "fails_with": "'commit emails ok' not found in",
+  "undo": [
+   {
+    "fixed": [
+     "py=   # the first one that runs: on Windows, python3 can be a placeholder that only prints a hint",
+     "for c in python3 python; do \"$c\" -c \"import sys; sys.exit(42)\" </dev/null >/dev/null 2>&1; [ $? = 42 ] && { py=$c; break; }; done",
+     "[ -n \"$py\" ] || { echo"
+    ],
+    "before": [
+     "py=$(command -v python3 || command -v python) || { echo"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "hook-trusts-exit-code-0",
+  "fixed": "2026-12-23",
+  "commit": "9c93cf5",
+  "file": "tools/hooks/pre-push",
+  "what": "The fix for hook-takes-a-placeholder took any program that ended with exit code 0 for Python, so a placeholder like that let the push through unchecked. (review)",
+  "test": "test_commit_email_check.RealPush.test_a_hint_that_reports_success_is_not_taken_for_python",
+  "fails_with": "(0, True) != (1, False)",
+  "undo": [
+   {
+    "fixed": [
+     "for c in python3 python; do \"$c\" -c \"import sys; sys.exit(42)\" </dev/null >/dev/null 2>&1; [ $? = 42 ] && { py=$c; break; }; done"
+    ],
+    "before": [
+     "for c in python3 python; do \"$c\" -c \"\" </dev/null >/dev/null 2>&1 && { py=$c; break; }; done"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "hook-bad-object",
+  "fixed": "2026-12-23",
+  "commit": "323cdbc",
+  "file": "tools/commit_email_check.py",
+  "what": "If somebody else had pushed first, the hook stopped with `bad object` instead of git's own advice to fetch.",
+  "test": "test_commit_email_check.RealPush.test_if_somebody_else_pushed_first_git_says_so",
+  "fails_with": "bad object",
+  "undo": [
+   {
+    "fixed": [
+     "            revs = [r for r in revs if not r.startswith(\"^\") or known(a.repo, r[1:])]",
+     ""
+    ],
+    "before": [
+     ""
+    ]
+   }
+  ]
+ },
+ {
+  "id": "hook-skips-the-tagger",
+  "fixed": "2026-12-23",
+  "commit": "323cdbc",
+  "file": "tools/commit_email_check.py",
+  "what": "The hook let an annotated tag through whose tagger address is not a noreply address; only the check in CI looked at taggers.",
+  "test": "test_commit_email_check.RealPush.test_the_hook_checks_the_tagger_of_a_pushed_tag",
+  "fails_with": "0 != 1",
+  "fails_at": "self.assertEqual(rc, int(who == BAD), out)",
+  "undo": [
+   {
+    "fixed": [
+     "            bad += pushed_taggers(a.repo, [r for r in revs if not r.startswith(\"^\")], extra)"
+    ],
+    "before": [
+     "            pass"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "key-file-byte-order-mark",
+  "fixed": "2026-12-23",
+  "commit": "9999211",
+  "file": "benchgate.py",
+  "what": "A key file that starts with a byte order mark, as some Windows editors write it, was refused with a message about a line break.",
+  "test": "test_regressions.T.test_a_key_file_with_a_byte_order_mark_works",
+  "fails_with": "not found in",
+  "fails_at": "self.assertIn('\"status\": \"ok\"', text)",
+  "undo": [
+   {
+    "fixed": [
+     "with open(a.key_file, encoding=\"utf-8-sig\") as f:"
+    ],
+    "before": [
+     "with open(a.key_file, encoding=\"utf-8\") as f:"
+    ]
+   }
+  ]
  }
 ]
