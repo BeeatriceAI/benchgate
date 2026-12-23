@@ -6,7 +6,7 @@ Check it yourself: `python -m unittest discover -s tests -p test_guarantees.py`.
 
 | Id | Guarantee | Test |
 |---|---|---|
-| busy-server | Nothing is sent while the server has requests running or waiting. | `test_regressions.T.test_a_busy_server_gets_no_request` |
+| busy-server | Nothing is sent if the check just before finds requests running or waiting. | `test_regressions.T.test_a_busy_server_gets_no_request` |
 | unreadable-metrics | Nothing is sent if the metrics page is an error page or empty. | `test_regressions.T.test_error_page_and_empty_page_are_refused` |
 | unknown-metrics | Nothing is sent if the running or waiting number is missing or has an unknown name. | `test_regressions.T.test_unknown_or_partial_metric_names_are_refused` |
 | not-a-number | Nothing is sent if the running number is `NaN`. | `test_regressions.T.test_nan_is_not_idle` |
@@ -18,9 +18,9 @@ Check it yourself: `python -m unittest discover -s tests -p test_guarantees.py`.
 | unfinished-answer | An answer without any sign that it is complete is an error, not a result. | `test_regressions.T.test_an_answer_without_any_sign_of_its_end_is_an_error` |
 | only-results-in-the-table | `summarize` prints only rows with status `ok`. | `test_regressions.Cycle2.test_summarize_prints_only_results` |
 | ungated-is-said | A run without a metrics URL is marked `gated: false`. | `test_regressions.T.test_without_a_metrics_url_the_output_says_ungated` |
-| fresh-prompt | No two prompts start the same, so a prefix cache cannot shorten the measurement. | `test_benchgate.T.test_prompts_defeat_cache` |
+| fresh-prompt | Every prompt has a random number of nine digits near its start, so a prefix cache cannot hold the rest of it. | `test_benchgate.T.test_prompts_defeat_cache` |
 | no-text-kept | The output file holds neither the prompt nor the answer. | `test_regressions.T.test_prompt_answer_and_key_are_not_in_the_output` |
-| no-key-kept | The access key is not written or printed, also when a server's error message repeats it. | `test_regressions.T.test_prompt_answer_and_key_are_not_in_the_output` |
+| no-key-kept | The key is not written or printed. In an error message it is replaced where it appears word for word. | `test_regressions.T.test_the_key_is_in_no_saved_error` |
 | not-measured | A counter that the server did not publish is shown as `not measured`, never as 0. | `test_regressions.Cycle2.test_a_missing_counter_is_not_measured_not_zero` |
 
-Not in the table: that the measured times are right (no reference to compare with), and behaviour with a live vLLM or llama.cpp server. An error message from the server is kept (its first 150 characters, with the key removed); if a server repeats the prompt there, that part is kept too.
+Not in the table: that the measured times are right (no reference to compare with), and behaviour with a live vLLM or llama.cpp server. An error message is kept (200 characters, with our own words); if a server repeats the prompt there, that part is kept too. An encoded, shortened or altered copy of the key also stays. Read the error rows before you share a file.

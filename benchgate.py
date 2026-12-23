@@ -190,10 +190,7 @@ def one_request(base: str, model: str, prompt: str, max_tokens: int, key: str | 
             ended = ended or d == "[DONE]"      # the end line, sent with quotes
             d = _obj(d)
             if d.get("error"):
-                text = str(d["error"])
-                if key:                             # some servers repeat the key they refuse
-                    text = text.replace(key, "[key]")
-                raise ValueError("server sent an error event: %s" % text[:150])
+                raise ValueError("server sent an error event: %s" % d["error"])
             if _obj(d.get("usage")):
                 usage = d["usage"]
                 ended = ended or not d.get("choices")      # with choices it may be a running count
@@ -223,7 +220,11 @@ def cmd_run(a) -> int:
     key = os.environ.get("BENCHGATE_KEY")
     if a.key_file:
         with open(a.key_file, encoding="utf-8") as f:
-            key = f.read().strip()
+            key = f.read()
+    key = (key or "").strip()
+    if key and not (key.isascii() and key.isprintable()):       # Python's own error would quote it
+        print("the access key holds a character that cannot be sent, such as a line break", file=sys.stderr)
+        return 2
 
     def sample():
         try:
@@ -261,7 +262,10 @@ def cmd_run(a) -> int:
                         row.update(status="contaminated", reason=why)
                         print("contaminated (%d words): %s" % (words, why), file=sys.stderr)
             except NET_ERRORS as e:
-                row.update(status="error", reason=str(e)[:200])
+                why = str(e)
+                if key:                             # the server can repeat the key; remove it before the cut
+                    why = why.replace(key, "[key]")
+                row.update(status="error", reason=why[:200])
                 uncounted += 1
             out["runs"].append(row)
             time.sleep(a.pause)

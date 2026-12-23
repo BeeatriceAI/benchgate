@@ -91,10 +91,7 @@
    {
     "fixed": [
      "            if d.get(\"error\"):",
-     "                text = str(d[\"error\"])",
-     "                if key:                             # some servers repeat the key they refuse",
-     "                    text = text.replace(key, \"[key]\")",
-     "                raise ValueError(\"server sent an error event: %s\" % text[:150])",
+     "                raise ValueError(\"server sent an error event: %s\" % d[\"error\"])",
      ""
     ],
     "before": [
@@ -427,7 +424,7 @@
   "undo": [
    {
     "fixed": [
-     "                    text = text.replace(key, \"[key]\")"
+     "                    why = why.replace(key, \"[key]\")"
     ],
     "before": [
      "                    pass"
