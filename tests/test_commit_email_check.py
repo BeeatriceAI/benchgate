@@ -164,6 +164,19 @@ class RealPush(Repo):
             self.assertIn(why, out)
             self.assertEqual((rc, sent), (1, False), out)
 
+    def test_a_hint_that_reports_success_is_not_taken_for_python(self):
+        self.commit(BAD, GOOD)
+        quiet = STORE_HINT.replace("exit 49", "exit 0")
+        for python3, python, why in ((quiet, None, "python not found"), (STORE_HINT, quiet, "python not found"),
+                                     (quiet, THIS_PYTHON, "is not a GitHub noreply address")):
+            with self.subTest(python3=python3, python=python):
+                self.put("python3", python3)
+                if python:
+                    self.put("python", python)
+                rc, out, sent = self.push(python=False)
+                self.assertEqual((rc, sent), (1, False), "pushed without a check: " + out)
+                self.assertIn(why, out)
+
     def test_the_hook_checks_the_tagger_of_a_pushed_tag(self):
         for name, who in (("good", GOOD), ("bad", BAD)):
             self.git("tag", "-a", name, "-m", "x", GIT_COMMITTER_EMAIL=who)
