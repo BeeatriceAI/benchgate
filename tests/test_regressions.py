@@ -92,7 +92,7 @@ class T(unittest.TestCase):
             for private in ("alfa bravo", "SECRET-ANSWER", "example-key-123", "exampl"):
                 self.assertNotIn(private, text)
 
-    def run_with_key(self, key, **kw):
+    def run_with_key(self, key, *extra, **kw):
         """(exit code, output file and everything printed) of one ungated request with this key."""
         s = Server([""], **kw)
         self.addCleanup(s.srv.server_close)
@@ -101,7 +101,7 @@ class T(unittest.TestCase):
                 contextlib.redirect_stdout(io.StringIO()) as said, contextlib.redirect_stderr(said), warnings.catch_warnings():
             warnings.simplefilter("ignore")             # see test_a_refused_request_is_closed
             out = os.path.join(d, "o.json")
-            rc = bg.main(["run", "--base", s.url + "/v1", "--model", "m", "--words", "30", "--pause", "0", "--out", out])
+            rc = bg.main(["run", "--base", s.url + "/v1", "--model", "m", "--words", "30", "--pause", "0", "--out", out] + list(extra))
             if not os.path.exists(out):
                 return rc, said.getvalue(), s.posts
             with open(out, encoding="utf-8") as f:
@@ -126,6 +126,22 @@ class T(unittest.TestCase):
         rc, text, posts = self.run_with_key("example\nkey-123")
         self.assertNotIn("key-123", text)
         self.assertEqual((rc, posts), (2, 0))
+
+    def test_a_key_with_an_accent_is_refused_with_the_real_reason(self):
+        rc, text, posts = self.run_with_key("ex\u00e1mple-key-123")
+        self.assertIn("may hold only printable ASCII characters", text)
+        self.assertNotIn("key-123", text)
+        self.assertEqual((rc, posts), (2, 0))
+
+    def test_a_key_file_with_a_byte_order_mark_works(self):
+        """Some Windows editors put one at the start of the file."""
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "key.txt")
+            with open(path, "w", encoding="utf-8-sig") as f:
+                f.write("example-key-123\n")
+            rc, text, posts = self.run_with_key("", "--key-file", path)
+        self.assertIn('"status": "ok"', text)
+        self.assertNotIn("key-123", text)
 
     def test_unknown_or_partial_metric_names_are_refused(self):
         self.assertRefused("sglang:num_running_reqs 5\n")
