@@ -180,6 +180,27 @@ class T(unittest.TestCase):
         rc, runs, _ = self.bench([IDLE % 0], words=("10", "20"), events=[{"choices": [{"delta": None}]}])
         self.assertEqual([r["status"] for r in runs], ["error", "error"])
 
+    def test_an_event_of_an_unexpected_shape_does_not_stop_the_program(self):
+        """Such an event is passed over; the rest of the answer still counts."""
+        odd = [b"data: null\n\n", b'data: "text"\n\n', b"data: [1]\n\n", b"data: 7\n\n"]
+        odd += [{"choices": c} for c in ([None], ["x"], {"a": 1}, "x", 7)]
+        odd += [{"choices": [{"delta": "x"}]}, {"choices": [], "usage": "x"}, {"choices": [], "usage": [1]}]
+        for event in odd:
+            rc, runs, _ = self.bench([IDLE % 0], words=("10", "20"), events=[event, TOK, event, TOK, USE])
+            self.assertEqual([(r["status"], r.get("completion_tokens")) for r in runs], [("ok", 2)] * 2, event)
+            rc, runs, _ = self.bench([IDLE % 0], events=[TOK, event])
+            self.assertEqual((rc, runs[0]["status"]), (1, "error"), event)      # it is no sign of the end
+
+    def test_a_quoted_done_line_ends_the_answer(self):
+        rc, runs, _ = self.bench([IDLE % 0], events=[TOK, b'data: "[DONE]"\n\n'])
+        self.assertEqual((rc, runs[0]["status"]), (0, "ok"))
+
+    def test_token_counts_that_are_not_numbers_are_left_out(self):
+        for bad in ("2", [2], {"n": 2}, True, -1, float("nan"), float("inf")):
+            use = {"choices": [], "usage": {"prompt_tokens": bad, "completion_tokens": bad}}
+            rc, runs, _ = self.bench([IDLE % 0], words=("10", "20"), events=[TOK, TOK, use])
+            self.assertEqual([(r["status"], r["prompt_tokens"], r["completion_tokens"]) for r in runs], [("ok", None, None)] * 2, bad)
+
 
 class Cycle2(unittest.TestCase):
     def run_cli(self, argv):

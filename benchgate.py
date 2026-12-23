@@ -146,6 +146,16 @@ def make_prompt(words: int) -> str:
     return "Reference %s. Read the list below, then write a short plain summary of it.\n%s" % (nonce, filler)
 
 
+def _obj(v) -> dict:
+    """v if it is a JSON object, else an empty one: a server may send null, text or a list in its place."""
+    return v if isinstance(v, dict) else {}
+
+
+def _count(v):
+    """v if it can be a token count, else None."""
+    return v if type(v) in (int, float) and 0 <= v < math.inf else None
+
+
 def one_request(base: str, model: str, prompt: str, max_tokens: int, key: str | None, timeout: float = 600.0) -> dict:
     body = json.dumps({"model": model, "messages": [{"role": "user", "content": prompt}],
                        "max_tokens": max_tokens, "temperature": 0, "stream": True,
@@ -171,14 +181,17 @@ def one_request(base: str, model: str, prompt: str, max_tokens: int, key: str | 
                 d = json.loads(line[5:])
             except ValueError:
                 continue
+            ended = ended or d == "[DONE]"      # the end line, sent with quotes
+            d = _obj(d)
             if d.get("error"):
                 raise ValueError("server sent an error event: %s" % str(d["error"])[:150])
-            if d.get("usage"):
+            if _obj(d.get("usage")):
                 usage = d["usage"]
                 ended = ended or not d.get("choices")      # with choices it may be a running count
-            choice = (d.get("choices") or [{}])[0]
+            choices = d.get("choices")
+            choice = _obj(choices[0]) if isinstance(choices, list) and choices else {}
             ended = ended or bool(choice.get("finish_reason"))
-            ch = choice.get("delta") or {}
+            ch = _obj(choice.get("delta"))
             if ch.get("content") or ch.get("reasoning_content") or ch.get("reasoning"):
                 if first is None:
                     first = time.perf_counter()
@@ -188,9 +201,9 @@ def one_request(base: str, model: str, prompt: str, max_tokens: int, key: str | 
         raise ValueError("the stream ended without any content")
     if not ended:
         raise ValueError("no sign that the answer is complete ([DONE], finish_reason or a usage event)")
-    ctoks = usage.get("completion_tokens")
+    ctoks = _count(usage.get("completion_tokens"))
     res = {"ttft_s": round(first - t0, 3), "e2e_s": round(t1 - t0, 3),
-           "prompt_tokens": usage.get("prompt_tokens"), "completion_tokens": ctoks,
+           "prompt_tokens": _count(usage.get("prompt_tokens")), "completion_tokens": ctoks,
            "stream_content_chunks": chunks}
     if ctoks and ctoks > 1 and t1 > first:
         res["decode_tokens_per_s"] = round((ctoks - 1) / (t1 - first), 2)
