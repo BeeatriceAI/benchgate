@@ -1,5 +1,6 @@
 """Undo each fix listed in tests/defects.json in a temporary copy and check that its regression test
-then fails, for the reason given, and passes again with the fix. Standard library only.
+then fails, for the reason given, and passes again with the fix. The undone passage brings the old
+behaviour back; it is not always the old code word for word. Standard library only.
 
     python tools/revert_check.py            # all defects; or name some ids
     python tools/revert_check.py --history  # use the real file from git instead: the test must fail on
@@ -16,19 +17,31 @@ def load():
         return json.load(f)
 
 
+TIMEOUT = 120
+# the report unittest prints for one test that failed; what the test itself prints is outside it
+REPORT = re.compile(r"^={70}\n(?:FAIL|ERROR): .*?\n-{70}\n(.*)^-{70}\nRan 1 test in [^\n]*\n\nFAILED \((?:failures|errors)=\d+\)", re.S | re.M)
+
+
 def run_test(work, name):
-    """("pass" | "fail" | "did not run", the error message)"""
-    try:
-        p = subprocess.run([sys.executable, "-B", "-m", "unittest", name], cwd=os.path.join(work, "tests"), stdout=subprocess.PIPE,
-                           stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace", timeout=120)
-    except subprocess.TimeoutExpired:
-        return "did not run", "timeout"
-    if "Ran 1 test" not in p.stdout or "_FailedTest" in p.stdout or "skipped=" in p.stdout:
-        return "did not run", p.stdout[-300:]
-    if p.returncode == 0:
-        return "pass", ""
-    starts = [m.start() for m in re.finditer(r"^[\w.]*(?:Error|Exception|IncompleteRead)\b", p.stdout, re.M)]
-    return "fail", p.stdout[starts[-1] if starts else 0:]
+    """("pass" | "fail" | "did not run", the final error message, the traceback)"""
+    env = dict(os.environ, NO_COLOR="1", PYTHON_COLORS="0")
+    env.pop("FORCE_COLOR", None)                   # colour codes would hide the error line
+    with tempfile.TemporaryFile() as out:          # not a pipe: a process the test left behind could keep that open
+        try:
+            code = subprocess.run([sys.executable, "-B", "-m", "unittest", name], cwd=os.path.join(work, "tests"), env=env,
+                                  stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, timeout=TIMEOUT).returncode
+        except subprocess.TimeoutExpired:
+            return "did not run", "timeout", ""
+        out.seek(0)
+        text = "\n".join(out.read().decode("utf-8", "replace").splitlines())
+    if code == 0 and re.search(r"^Ran 1 test in .*\n\nOK$", text, re.M):
+        return "pass", "", ""
+    report = REPORT.search(text)
+    if code == 0 or not report or "_FailedTest" in text:
+        return "did not run", text[-300:], ""
+    trace = report.group(1)
+    starts = [m.start() for m in re.finditer(r"^[\w.]*(?:Error|Exception|IncompleteRead)\b", trace, re.M)]
+    return "fail", trace[starts[-1]:] if starts else "", trace
 
 
 def undone(text, undo):
@@ -50,7 +63,12 @@ def from_git(row, commit):
 
 def problem(row, history=False):
     """None if this defect is proven, else why not."""
-    with tempfile.TemporaryDirectory() as d:
+    if not (row.get("fails_with") or "").strip():
+        return "fails_with is empty: any failure would do"
+    if os.path.isabs(row["file"]) or os.path.splitdrive(row["file"])[0] or ".." in re.split(r"[\\/]", row["file"]):
+        return "file must be a path inside the repository"
+    d = tempfile.mkdtemp()
+    try:
         work = os.path.join(d, "repo")
         shutil.copytree(ROOT, work, ignore=shutil.ignore_patterns(".git", "__pycache__", "build", "*.egg-info"))
         target = os.path.join(work, row["file"])
@@ -66,19 +84,25 @@ def problem(row, history=False):
         for text, want in ((without, "fail"), (fixed, "pass")):
             with open(target, "w", encoding="utf-8", newline="\n") as f:
                 f.write(text)
-            got, message = run_test(work, row["test"])
+            got, message, trace = run_test(work, row["test"])
             state = "without the fix" if want == "fail" else "with the fix"
             if got == "did not run":
                 return "the test did not run %s: %s" % (state, message)
             if got != want:
                 return "%s the test %s %s" % (state, "still passes" if got == "pass" else "fails:", message)
+            if want == "fail" and not message:
+                return "without the fix the test fails, but there is no error line to compare: %s" % trace
             if want == "fail" and row["fails_with"] not in message:
                 return "without the fix the test fails for another reason: %s" % message
-    return None
+            if want == "fail" and row.get("fails_at", "") not in trace:
+                return "without the fix the test fails at another line: %s" % trace
+        return None
+    finally:
+        shutil.rmtree(d, ignore_errors=True)       # on Windows a process left behind can hold the folder
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap = argparse.ArgumentParser(description="Undo each listed fix and check that its test fails.")
     ap.add_argument("ids", nargs="*", help="only these defects")
     ap.add_argument("--history", action="store_true", help="use the file from git before and at the fix commit")
     ns = ap.parse_args(argv)

@@ -110,6 +110,16 @@
    },
    {
     "fixed": [
+     "    if not ended:",
+     "        raise ValueError(\"no sign that the answer is complete ([DONE], finish_reason or a usage event)\")",
+     ""
+    ],
+    "before": [
+     ""
+    ]
+   },
+   {
+    "fixed": [
      "\"ttft_s\": round(first - t0, 3),"
     ],
     "before": [
@@ -301,6 +311,7 @@
   "what": "`counters --report` printed 0 for a value that the server had not published.",
   "test": "test_regressions.Cycle2.test_a_missing_counter_is_not_measured_not_zero",
   "fails_with": "not found in",
+  "fails_at": "prompt_tok/s=not measured req/h=not measured\", report)",
   "undo": [
    {
     "fixed": [
@@ -310,6 +321,47 @@
     "before": [
      "            return b - a",
      "    return 0.0"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "early-end-saved-as-ok",
+  "fixed": "2026-12-22",
+  "commit": "bac012f",
+  "file": "benchgate.py",
+  "what": "An answer that was cut off between two events was saved as `ok`. Found while writing the test for cut-connection-loses-rows.",
+  "test": "test_regressions.T.test_an_answer_without_any_sign_of_its_end_is_an_error",
+  "fails_with": "(0, 'ok') != (1, 'error')",
+  "undo": [
+   {
+    "fixed": [
+     "    if not ended:",
+     "        raise ValueError(\"no sign that the answer is complete ([DONE], finish_reason or a usage event)\")",
+     ""
+    ],
+    "before": [
+     ""
+    ]
+   }
+  ]
+ },
+ {
+  "id": "guard-skips-pull-requests",
+  "fixed": "2026-12-22",
+  "commit": "c428f2f",
+  "file": "tools/commit_email_check.py",
+  "what": "The commit e-mail check in CI passed a pull request without looking at its commits: there is no local branch there, and only branches and tags were checked.",
+  "test": "test_commit_email_check.Guard.test_a_commit_that_is_on_no_local_branch_is_checked",
+  "fails_with": "0 != 1",
+  "fails_at": "self.assertEqual(self.check()[0], 1)",
+  "undo": [
+   {
+    "fixed": [
+     "    revs = revs or [\"HEAD\", \"--branches\", \"--tags\"]"
+    ],
+    "before": [
+     "    revs = revs or [\"--branches\", \"--tags\"]"
     ]
    }
   ]

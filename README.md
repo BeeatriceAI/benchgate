@@ -124,7 +124,7 @@ Each reason is the tool's own text (version 0.2.0, 2026-12-22). Every row is a t
 | Idle before, page gone after | contaminated: `metrics unreadable after the request` | yes, not counted |
 | No `--metrics-url` | runs; the output JSON says `"gated": false` | yes, gate off by design |
 
-Tests: `python -m unittest discover -s tests` (33 tests). CI runs the tests on Linux (Python 3.9, 3.12, 3.14) and Windows (3.12). [DEFECTS.md](DEFECTS.md) lists past defects; `python tools/revert_check.py` undoes each fix in a temporary copy and checks that its test then fails.
+Tests: `python -m unittest discover -s tests` (46 tests). CI runs the tests on Linux (Python 3.9, 3.12, 3.14) and Windows (3.12). [DEFECTS.md](DEFECTS.md) lists past defects; `python tools/revert_check.py` undoes each fix in a temporary copy and checks that its test then fails.
 
 ## Results
 
@@ -147,7 +147,7 @@ Limits: one request, a fake server, no variance. Real results will be added as `
 - llama.cpp adds generated tokens to its counter only when a request ends (from reading its server source, not measured): with short intervals `gen_tok/s` can show 0.00 during a long answer and a jump after it.
 - The llama.cpp names come from its server documentation (read 2026-12-22) and are tested against synthetic pages, not yet against a live llama.cpp server. That holds for `run` and for `counters`: there is no real-server result for either.
 - A short request by someone else that starts after the check before our request and is finished at the check after it (or within the `--settle` seconds, if it is the only one) is not noticed when it stays under the token threshold (default 1,500 prompt tokens). If the engine publishes no prompt token counter, only running and waiting requests are checked.
-- A response that ends too early is noticed only if it breaks off inside a chunk or before any content. If the connection closes between two chunks, the row is saved as `ok` with the shorter answer.
+- An answer counts as complete if the stream has a `[DONE]` line, a `finish_reason` or a usage event without choices; otherwise the row is an `error`. One that breaks off after `finish_reason` but before the usage event is still `ok`, without token count and speed. A server that sends none of the three always gives `error`. Tested with streams written after the vLLM and llama.cpp server source (read 2026-12-22), not with a live server.
 - Single stream only: it does not measure aggregate throughput under concurrency.
 - Wall-clock, client-side numbers: gateway and network are inside TTFT.
 

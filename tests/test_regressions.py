@@ -159,7 +159,7 @@ class T(unittest.TestCase):
             self.assertIn("no sign", runs[0]["reason"])
 
     def test_complete_answers_in_known_formats_are_ok(self):
-        """Written after the formats these servers document, not recorded from them."""
+        """The first two follow the vLLM and llama.cpp server source (read 2026-12-22); nothing is recorded from a server."""
         def ev(delta, finish=None, **kw):
             return dict({"choices": [{"index": 0, "delta": delta, "finish_reason": finish}]}, **kw)
         usage, done = USE["usage"], b"data: [DONE]\n\n"
