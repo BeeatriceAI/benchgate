@@ -15,7 +15,7 @@ USE = {"choices": [], "usage": {"prompt_tokens": 100, "completion_tokens": 2}}
 
 class Server:
     """/metrics serves pages in order (the last one repeats); a chat request streams the given events."""
-    def __init__(self, pages, events=(TOK, TOK, USE), cut=False, promise=0):
+    def __init__(self, pages, events=(TOK, TOK, USE), cut=False, promise=0, refuse=None):
         pages = list(pages)
         self.posts = 0
         outer = self
@@ -33,6 +33,10 @@ class Server:
             def do_POST(self):
                 outer.posts += 1
                 self.rfile.read(int(self.headers["Content-Length"]))
+                if refuse:
+                    self.send_response(401, refuse)
+                    self.end_headers()
+                    return
                 self.send_response(200)
                 if promise:
                     self.send_header("Content-Length", str(promise))
@@ -72,7 +76,7 @@ class T(unittest.TestCase):
 
     def test_prompt_answer_and_key_are_not_in_the_output(self):
         answer = {"choices": [{"delta": {"content": "SECRET-ANSWER"}}]}
-        whole, cut = ({"error": {"message": "x" * n + " bad key example-key-123"}} for n in (0, 122))      # a reason ends at 150 characters
+        whole, cut = ({"error": {"message": "x" * n + " bad key example-key-123"}} for n in (0, 143))      # a reason ends at 200 characters
         for events, status in (([answer, answer, USE], "ok"), ([whole], "error"), ([cut], "error")):
             s = Server([IDLE % 0], events)
             self.addCleanup(s.srv.server_close)
@@ -87,6 +91,34 @@ class T(unittest.TestCase):
             self.assertIn('"status": "%s"' % status, text)
             for private in ("alfa bravo", "SECRET-ANSWER", "example-key-123", "exampl"):
                 self.assertNotIn(private, text)
+
+    def run_with_key(self, key, **kw):
+        """(exit code, output file and everything printed) of one ungated request with this key."""
+        s = Server([""], **kw)
+        self.addCleanup(s.srv.server_close)
+        self.addCleanup(s.srv.shutdown)
+        with tempfile.TemporaryDirectory() as d, mock.patch.dict(os.environ, BENCHGATE_KEY=key), \
+                contextlib.redirect_stdout(io.StringIO()) as said, contextlib.redirect_stderr(said):
+            out = os.path.join(d, "o.json")
+            rc = bg.main(["run", "--base", s.url + "/v1", "--model", "m", "--words", "30", "--pause", "0", "--out", out])
+            if not os.path.exists(out):
+                return rc, said.getvalue(), s.posts
+            with open(out, encoding="utf-8") as f:
+                return rc, f.read() + said.getvalue(), s.posts
+
+    def test_the_key_is_in_no_saved_error(self):
+        """A line end after the key made Python itself quote it; a server can put it in the status line."""
+        rc, text, _ = self.run_with_key("example-key-123\r\n")
+        self.assertNotIn("example-key-123", text)
+        self.assertIn('"status": "ok"', text)
+        rc, text, _ = self.run_with_key("example-key-123", refuse="no access for example-key-123")
+        self.assertNotIn("example-key-123", text)
+        self.assertIn("no access for [key]", text)
+
+    def test_a_key_that_cannot_be_sent_is_refused_and_not_shown(self):
+        rc, text, posts = self.run_with_key("example\nkey-123")
+        self.assertNotIn("key-123", text)
+        self.assertEqual((rc, posts), (2, 0))
 
     def test_unknown_or_partial_metric_names_are_refused(self):
         self.assertRefused("sglang:num_running_reqs 5\n")
