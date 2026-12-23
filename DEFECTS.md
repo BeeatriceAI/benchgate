@@ -1,6 +1,6 @@
 # Defects found and fixed
 
-Real defects of this repository, each with the commit that fixed it and the test that watches for it. The first commit is from 2026-12-04. All of these were found in our own reviews and testing and fixed on 2026-12-22; none came from a user report. Rows marked "review" are gaps that a second review found in an earlier fix before that fix was merged; the gap itself can be older than that fix.
+Real defects of this repository, each with the commit that fixed it and the test that watches for it. The first commit is from 2026-12-04. All of these were found in our own reviews and testing and fixed on 2026-12-22 or 23; none came from a user report. Rows marked "review" are gaps that a second review found in an earlier fix before that fix was merged; the gap itself can be older than that fix.
 
 | Id | What went wrong | Fix commit | Regression test |
 |---|---|---|---|
@@ -21,6 +21,10 @@ Real defects of this repository, each with the commit that fixed it and the test
 | odd-event-loses-rows | An event such as `data: null` or `"choices": [null]` stopped the program, and the rows already measured were lost. Same kind as null-delta-loses-rows, which had been fixed for one shape only. | `e072021` | `test_regressions.T.test_an_event_of_an_unexpected_shape_does_not_stop_the_program` |
 | own-tokens-blamed-on-others | After a request that failed, our own prompt tokens were reported as sent by other clients. | `fce647c` | `test_regressions.T.test_tokens_that_may_be_our_own_are_not_blamed_on_other_clients` |
 | guard-skips-pull-requests | The commit e-mail check in CI passed a pull request without looking at its commits: there is no local branch there, and only branches and tags were checked. | `c428f2f` | `test_commit_email_check.Guard.test_a_commit_that_is_on_no_local_branch_is_checked` |
+| key-in-error-text | If a server repeated the access key in an error event, the key was saved in the output file. | `1782732` | `test_regressions.T.test_prompt_answer_and_key_are_not_in_the_output` |
+| hook-skips-without-python | The pre-push hook let a push through without any check when it found no Python. | `1782732` | `test_commit_email_check.RealPush.test_the_hook_stops_the_push_if_it_finds_no_python` |
+
+One more defect is not in the table, because it is a file mode and not a text: `tools/hooks/pre-push` was not marked as executable, so on Linux git ignored the hook after the `cp` in the README and pushed without a check (macOS not tried). Found on 2026-12-22 by the first test that makes a real `git push`; the three tests `test_the_hook_...` in `tests/test_commit_email_check.py` fail on Linux without the mode.
 
 Check it yourself:
 

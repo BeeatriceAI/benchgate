@@ -415,5 +415,43 @@
     ]
    }
   ]
+ },
+ {
+  "id": "key-in-error-text",
+  "fixed": "2026-12-23",
+  "commit": "1782732",
+  "file": "benchgate.py",
+  "what": "If a server repeated the access key in an error event, the key was saved in the output file.",
+  "test": "test_regressions.T.test_prompt_answer_and_key_are_not_in_the_output",
+  "fails_with": "'example-key-123' unexpectedly found in",
+  "undo": [
+   {
+    "fixed": [
+     "                    text = text.replace(key, \"[key]\")"
+    ],
+    "before": [
+     "                    pass"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "hook-skips-without-python",
+  "fixed": "2026-12-23",
+  "commit": "1782732",
+  "file": "tools/hooks/pre-push",
+  "what": "The pre-push hook let a push through without any check when it found no Python.",
+  "test": "test_commit_email_check.RealPush.test_the_hook_stops_the_push_if_it_finds_no_python",
+  "fails_with": "(0, True) != (1, False)",
+  "undo": [
+   {
+    "fixed": [
+     "so nothing was checked; push refused\" >&2; exit 1; }"
+    ],
+    "before": [
+     "skipping email check\" >&2; exit 0; }"
+    ]
+   }
+  ]
  }
 ]
