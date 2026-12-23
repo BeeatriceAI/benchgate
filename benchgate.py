@@ -158,10 +158,14 @@ def one_request(base: str, model: str, prompt: str, max_tokens: int, key: str | 
     first = None
     chunks = 0
     usage: dict = {}
+    ended = False
     with urllib.request.urlopen(req, timeout=timeout) as r:
         for raw in r:
             line = raw.decode("utf-8", "replace").strip()
-            if not line.startswith("data:") or line.endswith("[DONE]"):
+            if not line.startswith("data:"):
+                continue
+            if line[5:].strip() == "[DONE]":
+                ended = True
                 continue
             try:
                 d = json.loads(line[5:])
@@ -171,7 +175,10 @@ def one_request(base: str, model: str, prompt: str, max_tokens: int, key: str | 
                 raise ValueError("server sent an error event: %s" % str(d["error"])[:150])
             if d.get("usage"):
                 usage = d["usage"]
-            ch = (d.get("choices") or [{}])[0].get("delta") or {}
+                ended = ended or not d.get("choices")      # with choices it may be a running count
+            choice = (d.get("choices") or [{}])[0]
+            ended = ended or bool(choice.get("finish_reason"))
+            ch = choice.get("delta") or {}
             if ch.get("content") or ch.get("reasoning_content") or ch.get("reasoning"):
                 if first is None:
                     first = time.perf_counter()
@@ -179,6 +186,8 @@ def one_request(base: str, model: str, prompt: str, max_tokens: int, key: str | 
     t1 = time.perf_counter()
     if first is None:
         raise ValueError("the stream ended without any content")
+    if not ended:
+        raise ValueError("no sign that the answer is complete ([DONE], finish_reason or a usage event)")
     ctoks = usage.get("completion_tokens")
     res = {"ttft_s": round(first - t0, 3), "e2e_s": round(t1 - t0, 3),
            "prompt_tokens": usage.get("prompt_tokens"), "completion_tokens": ctoks,
