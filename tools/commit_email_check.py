@@ -133,8 +133,10 @@ def main(argv=None):
     for what, role in bad:
         print("FAIL: %s %s email is not a GitHub noreply address" % (what, role))
     if bad:
-        print("%d disallowed address(es). Rewrite those commits (keep content) and set user.email to your "
-              "ID+name@users.noreply.github.com address." % len(bad))
+        roles = {role for _, role in bad}
+        redo = ["rewrite those commits (keep content)"] * bool(roles - {"tagger"}) + ["make those tags again"] * ("tagger" in roles)
+        print("%d disallowed address(es). Set user.email to your ID+name@users.noreply.github.com address, "
+              "then %s." % (len(bad), " and ".join(redo)))
         return 1
     print("commit emails ok")
     return 0
