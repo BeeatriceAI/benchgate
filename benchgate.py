@@ -190,7 +190,10 @@ def one_request(base: str, model: str, prompt: str, max_tokens: int, key: str | 
             ended = ended or d == "[DONE]"      # the end line, sent with quotes
             d = _obj(d)
             if d.get("error"):
-                raise ValueError("server sent an error event: %s" % str(d["error"])[:150])
+                text = str(d["error"])
+                if key:                             # some servers repeat the key they refuse
+                    text = text.replace(key, "[key]")
+                raise ValueError("server sent an error event: %s" % text[:150])
             if _obj(d.get("usage")):
                 usage = d["usage"]
                 ended = ended or not d.get("choices")      # with choices it may be a running count

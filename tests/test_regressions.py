@@ -66,6 +66,28 @@ class T(unittest.TestCase):
         rc, runs, s = self.bench([page])
         self.assertEqual((rc, runs[0]["status"], s.posts), (1, "deferred", 0), page)
 
+    def test_a_busy_server_gets_no_request(self):
+        for running, waiting in ((3, 0), (0, 1)):
+            self.assertRefused("vllm:num_requests_running %d\nvllm:num_requests_waiting %d\n" % (running, waiting))
+
+    def test_prompt_answer_and_key_are_not_in_the_output(self):
+        answer = {"choices": [{"delta": {"content": "SECRET-ANSWER"}}]}
+        whole, cut = ({"error": {"message": "x" * n + " bad key example-key-123"}} for n in (0, 122))      # a reason ends at 150 characters
+        for events, status in (([answer, answer, USE], "ok"), ([whole], "error"), ([cut], "error")):
+            s = Server([IDLE % 0], events)
+            self.addCleanup(s.srv.server_close)
+            self.addCleanup(s.srv.shutdown)
+            with tempfile.TemporaryDirectory() as d, mock.patch.dict(os.environ, BENCHGATE_KEY="example-key-123"), \
+                    contextlib.redirect_stdout(io.StringIO()) as said, contextlib.redirect_stderr(said):
+                out = os.path.join(d, "o.json")
+                bg.main(["run", "--base", s.url + "/v1", "--model", "m", "--metrics-url", s.url + "/metrics", "--words", "30",
+                         "--pause", "0", "--out", out])
+                with open(out, encoding="utf-8") as f:
+                    text = f.read() + said.getvalue()
+            self.assertIn('"status": "%s"' % status, text)
+            for private in ("alfa bravo", "SECRET-ANSWER", "example-key-123", "exampl"):
+                self.assertNotIn(private, text)
+
     def test_unknown_or_partial_metric_names_are_refused(self):
         self.assertRefused("sglang:num_running_reqs 5\n")
         self.assertRefused("vllm:num_requests_waiting 0\nvllm:prompt_tokens_total 5\n")
@@ -289,6 +311,15 @@ class Cycle2(unittest.TestCase):
             lines = self.run_cli(["summarize"] + files)[1].splitlines()
         self.assertTrue(lines[0].endswith(",utc,gated,benchgate_version"), lines[0])
         self.assertEqual([x.split(",")[-2:] for x in lines[1:]], [["true", "9"], ["false", "unknown"], ["unknown", "unknown"]])
+
+    def test_summarize_prints_only_results(self):
+        runs = [{"target_words": i, "utc": "u", "status": s} for i, s in enumerate(("deferred", "ok", "contaminated", "error"))]
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "r.json")
+            with open(p, "w", encoding="utf-8") as f:
+                json.dump({"model": "m", "gated": True, "runs": runs}, f)
+            lines = self.run_cli(["summarize", p])[1].splitlines()
+        self.assertEqual([x.split(",")[1] for x in lines], ["target_words", "1"])
 
     def test_changed_rules_do_not_carry_the_released_version(self):
         self.assertEqual(bg.__version__, "0.3.0.dev0")

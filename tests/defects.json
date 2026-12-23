@@ -91,7 +91,10 @@
    {
     "fixed": [
      "            if d.get(\"error\"):",
-     "                raise ValueError(\"server sent an error event: %s\" % str(d[\"error\"])[:150])",
+     "                text = str(d[\"error\"])",
+     "                if key:                             # some servers repeat the key they refuse",
+     "                    text = text.replace(key, \"[key]\")",
+     "                raise ValueError(\"server sent an error event: %s\" % text[:150])",
      ""
     ],
     "before": [
