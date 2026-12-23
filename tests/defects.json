@@ -166,10 +166,10 @@
   "undo": [
    {
     "fixed": [
-     ".get(\"delta\") or {}"
+     "_obj(choice.get(\"delta\"))"
     ],
     "before": [
-     ".get(\"delta\", {})"
+     "choice.get(\"delta\", {})"
     ]
    }
   ]
@@ -342,6 +342,53 @@
     ],
     "before": [
      ""
+    ]
+   }
+  ]
+ },
+ {
+  "id": "odd-event-loses-rows",
+  "fixed": "2026-12-22",
+  "commit": "e072021",
+  "file": "benchgate.py",
+  "what": "An event such as `data: null` or `\"choices\": [null]` stopped the program, and the rows already measured were lost. Same kind as null-delta-loses-rows, which had been fixed for one shape only.",
+  "test": "test_regressions.T.test_an_event_of_an_unexpected_shape_does_not_stop_the_program",
+  "fails_with": "AttributeError",
+  "undo": [
+   {
+    "fixed": [
+     "            d = _obj(d)",
+     ""
+    ],
+    "before": [
+     ""
+    ]
+   },
+   {
+    "fixed": [
+     "_obj(choices[0]) if isinstance(choices, list) and choices else {}"
+    ],
+    "before": [
+     "(choices or [{}])[0]"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "own-tokens-blamed-on-others",
+  "fixed": "2026-12-22",
+  "commit": "fce647c",
+  "file": "benchgate.py",
+  "what": "After a request that failed, our own prompt tokens were reported as sent by other clients.",
+  "test": "test_regressions.T.test_tokens_that_may_be_our_own_are_not_blamed_on_other_clients",
+  "fails_with": "other clients sent 6000 prompt tokens since start",
+  "undo": [
+   {
+    "fixed": [
+     "        if foreign > limit and uncounted:"
+    ],
+    "before": [
+     "        if False:"
     ]
    }
   ]

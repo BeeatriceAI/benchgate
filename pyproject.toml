@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "benchgate"
-version = "0.2.0"
+version = "0.3.0.dev0"
 description = "Gated single-stream LLM benchmark for shared servers: defers while real users are active, fails closed. TTFT and decode tokens/s. Standard library only."
 readme = "README.md"
 license = "Apache-2.0"

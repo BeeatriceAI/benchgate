@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## Unreleased (0.3.0.dev0)
 Not run against a live llama.cpp or vLLM server: tested on synthetic pages.
 - **Fixed, may need action:** an answer that broke off between two events was saved as `ok`. A row is now an `error` unless the stream had a `[DONE]` line, a `finish_reason` or a usage event; a server that sends none of the three always gives `error`.
 - Fixed: `counters` on llama.cpp stored nothing, exited 0, and the report showed 0.00 tokens per second. It now reads llama.cpp's token counters.
@@ -10,6 +10,9 @@ Not run against a live llama.cpp or vLLM server: tested on synthetic pages.
 - Changed: SECURITY.md no longer points to a report button that is not switched on.
 - Fixed: the commit e-mail check in CI looked only at tags for a pull request, because there is no local branch; it now checks HEAD too.
 - Added: DEFECTS.md, and `tools/revert_check.py`, which undoes each listed fix and checks that its regression test then fails.
+- Fixed: an event of an unexpected shape in the answer (`data: null`, `"choices": [null]`, a token count that is text) stopped `run`, and the rows already measured were lost. It is now passed over. A quoted `"[DONE]"` counts as the end.
+- Fixed: after a failed request, or an answer without a token count, our own prompt tokens could be reported as `other clients sent N prompt tokens`. The reason now says that they may be ours. Such requests are still deferred or marked, as before.
+- Changed: the version is `0.3.0.dev0`, so a result from this code cannot be read as one from 0.2.0.
 - Tests: the test for a cut connection did not cut one; it does now.
 
 ## 0.2.0 - 2026-12-22 (first tagged release)

@@ -37,7 +37,7 @@ import urllib.error
 import urllib.request
 import uuid
 
-__version__ = "0.2.0"
+__version__ = "0.3.0.dev0"
 WORDS = ("alfa bravo charlie delta echo foxtrot golf hotel india juliet kilo lima mike "
          "november oscar papa quebec romeo sierra tango uniform victor whiskey xray "
          "yankee zulu").split()

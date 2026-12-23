@@ -18,6 +18,8 @@ Real defects of this repository, each with the commit that fixed it and the test
 | counters-miss-llama-cpp | `counters` did not read the llama.cpp token counters, although the busy gate already knew that engine. | `5661856` | `test_regressions.Cycle2.test_llama_cpp_counters_are_recorded_and_reported` |
 | missing-shown-as-zero | `counters --report` printed 0 for a value that the server had not published. | `5661856` | `test_regressions.Cycle2.test_a_missing_counter_is_not_measured_not_zero` |
 | early-end-saved-as-ok | An answer that was cut off between two events was saved as `ok`. Found while writing the test for cut-connection-loses-rows. | `bac012f` | `test_regressions.T.test_an_answer_without_any_sign_of_its_end_is_an_error` |
+| odd-event-loses-rows | An event such as `data: null` or `"choices": [null]` stopped the program, and the rows already measured were lost. Same kind as null-delta-loses-rows, which had been fixed for one shape only. (review) | `e072021` | `test_regressions.T.test_an_event_of_an_unexpected_shape_does_not_stop_the_program` |
+| own-tokens-blamed-on-others | After a request that failed, our own prompt tokens were reported as sent by other clients. (review) | `fce647c` | `test_regressions.T.test_tokens_that_may_be_our_own_are_not_blamed_on_other_clients` |
 | guard-skips-pull-requests | The commit e-mail check in CI passed a pull request without looking at its commits: there is no local branch there, and only branches and tags were checked. | `c428f2f` | `test_commit_email_check.Guard.test_a_commit_that_is_on_no_local_branch_is_checked` |
 
 Check it yourself:

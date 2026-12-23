@@ -286,6 +286,11 @@ class Cycle2(unittest.TestCase):
         self.assertTrue(lines[0].endswith(",utc,gated,benchgate_version"), lines[0])
         self.assertEqual([x.split(",")[-2:] for x in lines[1:]], [["true", "9"], ["false", "unknown"], ["unknown", "unknown"]])
 
+    def test_changed_rules_do_not_carry_the_released_version(self):
+        self.assertEqual(bg.__version__, "0.3.0.dev0")
+        with open(os.path.join(os.path.dirname(bg.__file__), "pyproject.toml"), encoding="utf-8") as f:
+            self.assertIn('version = "%s"' % bg.__version__, f.read())
+
 
 if __name__ == "__main__":
     unittest.main()
