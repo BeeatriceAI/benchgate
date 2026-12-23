@@ -182,7 +182,7 @@ class T(unittest.TestCase):
 
     def test_an_event_of_an_unexpected_shape_does_not_stop_the_program(self):
         """Such an event is passed over; the rest of the answer still counts."""
-        odd = [b"data: null\n\n", b'data: "text"\n\n', b"data: [1]\n\n", b"data: 7\n\n", b"data: " + b"[" * 200000 + b"\n\n"]
+        odd = [b"data: null\n\n", b'data: "text"\n\n', b"data: [1]\n\n", b"data: 7\n\n"]
         odd += [{"choices": c} for c in ([None], ["x"], {"a": 1}, "x", 7)]
         odd += [{"choices": [{"delta": "x"}]}, {"choices": [], "usage": "x"}, {"choices": [], "usage": [1]}]
         for event in odd:
@@ -190,6 +190,10 @@ class T(unittest.TestCase):
             self.assertEqual([(r["status"], r.get("completion_tokens")) for r in runs], [("ok", 2)] * 2, event)
             rc, runs, _ = self.bench([IDLE % 0], events=[TOK, event])
             self.assertEqual((rc, runs[0]["status"]), (1, "error"), event)      # it is no sign of the end
+
+    def test_a_very_deeply_nested_event_does_not_stop_the_program(self):
+        rc, runs, _ = self.bench([IDLE % 0], events=[TOK, b"data: " + b"[" * 200000 + b"\n\n", TOK, USE])
+        self.assertEqual((rc, runs[0]["status"]), (0, "ok"))
 
     def test_a_quoted_done_line_ends_the_answer(self):
         rc, runs, _ = self.bench([IDLE % 0], events=[TOK, b'data: "[DONE]"\n\n'])

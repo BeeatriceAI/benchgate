@@ -125,7 +125,7 @@ Each reason is the tool's own text (version 0.3.0.dev0, 2026-12-22). Every row i
 | Idle before, page gone after | contaminated: `metrics unreadable after the request` | yes, not counted |
 | No `--metrics-url` | runs; the output JSON says `"gated": false` | yes, gate off by design |
 
-Tests: `python -m unittest discover -s tests` (52 tests). CI runs the tests on Linux (Python 3.9, 3.12, 3.14) and Windows (3.12). [DEFECTS.md](DEFECTS.md) lists past defects; `python tools/revert_check.py` undoes each fix in a temporary copy and checks that its test then fails.
+Tests: `python -m unittest discover -s tests` (53 tests). CI runs the tests on Linux (Python 3.9, 3.12, 3.14) and Windows (3.12). [DEFECTS.md](DEFECTS.md) lists past defects; `python tools/revert_check.py` undoes each fix in a temporary copy and checks that its test then fails.
 
 ## Results
 
