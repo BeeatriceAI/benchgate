@@ -91,7 +91,7 @@
    {
     "fixed": [
      "            if d.get(\"error\"):",
-     "                raise ValueError(\"server sent an error event: %s\" % str(d[\"error\"])[:150])",
+     "                raise ValueError(\"server sent an error event: %s\" % d[\"error\"])",
      ""
     ],
     "before": [
@@ -409,6 +409,91 @@
     ],
     "before": [
      "    revs = revs or [\"--branches\", \"--tags\"]"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "key-in-error-text",
+  "fixed": "2026-12-23",
+  "commit": "1782732",
+  "file": "benchgate.py",
+  "what": "If a server repeated the access key in an error event, the key was saved in the output file.",
+  "test": "test_regressions.T.test_prompt_answer_and_key_are_not_in_the_output",
+  "fails_with": "'example-key-123' unexpectedly found in",
+  "undo": [
+   {
+    "fixed": [
+     "                    why = why.replace(key, \"[key]\")"
+    ],
+    "before": [
+     "                    pass"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "hook-skips-without-python",
+  "fixed": "2026-12-23",
+  "commit": "1782732",
+  "file": "tools/hooks/pre-push",
+  "what": "The pre-push hook let a push through without any check when it found no Python.",
+  "test": "test_commit_email_check.RealPush.test_the_hook_stops_the_push_if_it_finds_no_python",
+  "fails_with": "(0, True) != (1, False)",
+  "undo": [
+   {
+    "fixed": [
+     "so nothing was checked; push refused\" >&2; exit 1; }"
+    ],
+    "before": [
+     "skipping email check\" >&2; exit 0; }"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "key-in-other-errors",
+  "fixed": "2026-12-23",
+  "commit": "d2abd8e",
+  "file": "benchgate.py",
+  "what": "The first fix for key-in-error-text covered only error events: the key was still saved if it ended in a line break or if a server put it in the status line. (review)",
+  "test": "test_regressions.T.test_the_key_is_in_no_saved_error",
+  "fails_with": "'example-key-123' unexpectedly found in",
+  "undo": [
+   {
+    "fixed": [
+     "    key = (key or \"\").strip()",
+     "    if key and not (key.isascii() and key.isprintable()):       # Python's own error would quote it"
+    ],
+    "before": [
+     "    if False:"
+    ]
+   },
+   {
+    "fixed": [
+     "                    why = why.replace(key, \"[key]\")"
+    ],
+    "before": [
+     "                    pass"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "key-in-a-warning",
+  "fixed": "2026-12-23",
+  "commit": "18baf65",
+  "file": "benchgate.py",
+  "what": "A refused request was left open. With warnings switched on, newer Python versions then print it with the server's text, which can hold the key.",
+  "test": "test_regressions.T.test_a_refused_request_is_closed",
+  "fails_with": "the refused request was left open",
+  "undo": [
+   {
+    "fixed": [
+     "                    e.close()                       # else"
+    ],
+    "before": [
+     "                    pass  # else"
     ]
    }
   ]

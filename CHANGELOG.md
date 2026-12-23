@@ -15,6 +15,10 @@ Not run against a live llama.cpp or vLLM server: tested on synthetic pages.
 - Changed: a token count that cannot be right (not a number, negative, or 1e15 and more) is left out. Before, one such prompt token count could get later requests deferred on an idle server; they are now sent. The server's own counter is still checked.
 - Changed: the version is `0.3.0.dev0`, so a result from this code cannot be read as one from 0.2.0.
 - Tests: the test for a cut connection did not cut one; it does now.
+- Fixed: on Linux the pre-push hook never ran after the `cp` in the README, because the file was not marked as executable; git ignored it and pushed. If you installed it before, copy it again.
+- Changed: the hook refuses the push when it finds no Python. Before, it said so and let the push through. `git push --no-verify` skips the hook.
+- Fixed: the access key could be saved in the output file as part of an error: when a server repeated it in an error event or in the status line, or when `BENCHGATE_KEY` ended in a line break (then Python's own error quoted it). A line end is now cut off, a key that cannot be sent is refused with exit 2, and the key is replaced by `[key]` where it appears word for word. With Python warnings switched on, a refused request could also print it; that request is now closed. If you have older output files with such errors, check them before you share them.
+- Added: GUARANTEES.md, a table of what the tool promises and the test for each promise, checked by `tests/test_guarantees.py`. That prompt, answer and key stay out of the output, and that `summarize` drops rows that are not results, had no test before.
 
 ## 0.2.0 - 2026-12-22 (first tagged release)
 - Fixed: a metrics page without the running or waiting numbers (another engine, a renamed metric) looked idle, so the benchmark ran on a busy server. It is now refused.

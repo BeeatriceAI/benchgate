@@ -1,0 +1,290 @@
+[
+ {
+  "id": "busy-server",
+  "guarantee": "Nothing is sent if the check just before finds requests running or waiting.",
+  "file": "benchgate.py",
+  "test": "test_regressions.T.test_a_busy_server_gets_no_request",
+  "fails_with": "(1, 'deferred', 0)",
+  "undo": [
+   {
+    "fixed": [
+     "    if active > 0:"
+    ],
+    "before": [
+     "    if False:"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "unreadable-metrics",
+  "guarantee": "Nothing is sent if the metrics page is an error page or empty.",
+  "file": "benchgate.py",
+  "test": "test_regressions.T.test_error_page_and_empty_page_are_refused",
+  "fails_with": "(1, 'deferred', 0)",
+  "undo": [
+   {
+    "fixed": [
+     "        return \"metrics unreadable (fail closed)\""
+    ],
+    "before": [
+     "        return None"
+    ]
+   },
+   {
+    "fixed": [
+     "    if names is None:",
+     "        return \"no running and waiting"
+    ],
+    "before": [
+     "    if names is None:",
+     "        return None and \"no running and waiting"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "unknown-metrics",
+  "guarantee": "Nothing is sent if the running or waiting number is missing or has an unknown name.",
+  "file": "benchgate.py",
+  "test": "test_regressions.T.test_unknown_or_partial_metric_names_are_refused",
+  "fails_with": "(1, 'deferred', 0)",
+  "undo": [
+   {
+    "fixed": [
+     "    if names is None:",
+     "        return \"no running and waiting"
+    ],
+    "before": [
+     "    if names is None:",
+     "        return None and \"no running and waiting"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "not-a-number",
+  "guarantee": "Nothing is sent if the running number is `NaN`.",
+  "file": "benchgate.py",
+  "test": "test_regressions.T.test_nan_is_not_idle",
+  "fails_with": "(1, 'deferred', 0)",
+  "undo": [
+   {
+    "fixed": [
+     "    if not math.isfinite(active):"
+    ],
+    "before": [
+     "    if False:"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "others-before",
+  "guarantee": "Nothing more is sent once other clients' prompt tokens have grown past the threshold.",
+  "file": "benchgate.py",
+  "test": "test_regressions.T.test_first_metrics_read_failing_does_not_switch_off_the_foreign_token_check",
+  "fails_with": "First differing element 1:\n'contaminated'\n'deferred'",
+  "undo": [
+   {
+    "fixed": [
+     "    return foreign_reason(now, start, own_prompt_tokens, max_foreign_prompt_tokens, uncounted)"
+    ],
+    "before": [
+     "    return None"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "others-during",
+  "guarantee": "A result is not counted if other clients' tokens grew past the threshold during the request.",
+  "file": "benchgate.py",
+  "test": "test_regressions.T.test_users_arriving_during_a_request_mark_it_contaminated",
+  "fails_with": "(0, 'ok') != (1, 'contaminated')",
+  "undo": [
+   {
+    "fixed": [
+     "        if foreign > limit:",
+     "            return \"other"
+    ],
+    "before": [
+     "        if False:",
+     "            return \"other"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "others-after",
+  "guarantee": "A result is not counted if requests are running or waiting after it.",
+  "file": "benchgate.py",
+  "test": "test_regressions.T.test_users_still_running_after_a_request_mark_it_contaminated",
+  "fails_with": "(0, 'ok') != (1, 'contaminated')",
+  "undo": [
+   {
+    "fixed": [
+     "            return \"%g request(s) running and %g waiting after the request\" % (running, waiting)"
+    ],
+    "before": [
+     "            break"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "restart",
+  "guarantee": "A result is not counted if the token counter fell during the request (engine restart).",
+  "file": "benchgate.py",
+  "test": "test_regressions.T.test_engine_restart_does_not_switch_off_the_token_check",
+  "fails_with": "'contaminated'",
+  "undo": [
+   {
+    "fixed": [
+     "    if counter_fell(now, last):",
+     "        return"
+    ],
+    "before": [
+     "    if False:",
+     "        return"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "metrics-lost",
+  "guarantee": "A result is not counted if the metrics page is gone after the request.",
+  "file": "benchgate.py",
+  "test": "test_regressions.T.test_metrics_lost_during_a_request_do_not_count_as_a_clean_result",
+  "fails_with": "(0, 'ok') != (1, 'contaminated')",
+  "undo": [
+   {
+    "fixed": [
+     "            return \"metrics unreadable after the request\""
+    ],
+    "before": [
+     "            return None"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "unfinished-answer",
+  "guarantee": "An answer without any sign that it is complete is an error, not a result.",
+  "file": "benchgate.py",
+  "test": "test_regressions.T.test_an_answer_without_any_sign_of_its_end_is_an_error",
+  "fails_with": "'error'",
+  "undo": [
+   {
+    "fixed": [
+     "    if not ended:"
+    ],
+    "before": [
+     "    if False:"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "only-results-in-the-table",
+  "guarantee": "`summarize` prints only rows with status `ok`.",
+  "file": "benchgate.py",
+  "test": "test_regressions.Cycle2.test_summarize_prints_only_results",
+  "fails_with": "Lists differ",
+  "undo": [
+   {
+    "fixed": [
+     "            if r.get(\"status\") == \"ok\":"
+    ],
+    "before": [
+     "            if True:"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "ungated-is-said",
+  "guarantee": "A run without a metrics URL is marked `gated: false`.",
+  "file": "benchgate.py",
+  "test": "test_regressions.T.test_without_a_metrics_url_the_output_says_ungated",
+  "fails_with": "(0, True) != (0, False)",
+  "undo": [
+   {
+    "fixed": [
+     "\"gated\": bool(a.metrics_url)"
+    ],
+    "before": [
+     "\"gated\": True"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "fresh-prompt",
+  "guarantee": "Every prompt has a random number of nine digits near its start, so a prefix cache cannot hold the rest of it.",
+  "file": "benchgate.py",
+  "test": "test_benchgate.T.test_prompts_defeat_cache",
+  "fails_with": "==",
+  "undo": [
+   {
+    "fixed": [
+     "uuid.uuid4().int % 10**9"
+    ],
+    "before": [
+     "7"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "no-text-kept",
+  "guarantee": "The output file holds neither the prompt nor the answer.",
+  "file": "benchgate.py",
+  "test": "test_regressions.T.test_prompt_answer_and_key_are_not_in_the_output",
+  "fails_with": "'alfa bravo' unexpectedly found in",
+  "undo": [
+   {
+    "fixed": [
+     "           \"stream_content_chunks\": chunks}"
+    ],
+    "before": [
+     "           \"stream_content_chunks\": chunks, \"prompt\": prompt}"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "no-key-kept",
+  "guarantee": "The key is not written or printed. In an error message it is replaced where it appears word for word.",
+  "file": "benchgate.py",
+  "test": "test_regressions.T.test_the_key_is_in_no_saved_error",
+  "fails_with": "'example-key-123' unexpectedly found in",
+  "undo": [
+   {
+    "fixed": [
+     "                    why = why.replace(key, \"[key]\")"
+    ],
+    "before": [
+     "                    pass"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "not-measured",
+  "guarantee": "A counter that the server did not publish is shown as `not measured`, never as 0.",
+  "file": "benchgate.py",
+  "test": "test_regressions.Cycle2.test_a_missing_counter_is_not_measured_not_zero",
+  "fails_with": "not found in",
+  "undo": [
+   {
+    "fixed": [
+     "    return \"not measured\" if value is None else fmt % value"
+    ],
+    "before": [
+     "    return fmt % (value or 0)"
+    ]
+   }
+  ]
+ }
+]
