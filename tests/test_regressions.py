@@ -182,7 +182,7 @@ class T(unittest.TestCase):
 
     def test_an_event_of_an_unexpected_shape_does_not_stop_the_program(self):
         """Such an event is passed over; the rest of the answer still counts."""
-        odd = [b"data: null\n\n", b'data: "text"\n\n', b"data: [1]\n\n", b"data: 7\n\n"]
+        odd = [b"data: null\n\n", b'data: "text"\n\n', b"data: [1]\n\n", b"data: 7\n\n", b"data: " + b"[" * 200000 + b"\n\n"]
         odd += [{"choices": c} for c in ([None], ["x"], {"a": 1}, "x", 7)]
         odd += [{"choices": [{"delta": "x"}]}, {"choices": [], "usage": "x"}, {"choices": [], "usage": [1]}]
         for event in odd:
@@ -196,7 +196,7 @@ class T(unittest.TestCase):
         self.assertEqual((rc, runs[0]["status"]), (0, "ok"))
 
     def test_token_counts_that_are_not_numbers_are_left_out(self):
-        for bad in ("2", [2], {"n": 2}, True, -1, float("nan"), float("inf")):
+        for bad in ("2", [2], {"n": 2}, True, -1, float("nan"), float("inf"), 10**400):
             use = {"choices": [], "usage": {"prompt_tokens": bad, "completion_tokens": bad}}
             rc, runs, _ = self.bench([IDLE % 0], words=("10", "20"), events=[TOK, TOK, use])
             self.assertEqual([(r["status"], r["prompt_tokens"], r["completion_tokens"]) for r in runs], [("ok", None, None)] * 2, bad)

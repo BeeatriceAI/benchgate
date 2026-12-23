@@ -159,7 +159,7 @@ def _obj(v) -> dict:
 
 def _count(v):
     """v if it can be a token count, else None."""
-    return v if type(v) in (int, float) and 0 <= v < math.inf else None
+    return v if type(v) in (int, float) and 0 <= v < 1e15 else None
 
 
 def one_request(base: str, model: str, prompt: str, max_tokens: int, key: str | None, timeout: float = 600.0) -> dict:
@@ -185,7 +185,7 @@ def one_request(base: str, model: str, prompt: str, max_tokens: int, key: str | 
                 continue
             try:
                 d = json.loads(line[5:])
-            except ValueError:
+            except (ValueError, RecursionError):
                 continue
             ended = ended or d == "[DONE]"      # the end line, sent with quotes
             d = _obj(d)
