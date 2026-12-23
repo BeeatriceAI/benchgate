@@ -3,5 +3,7 @@
 # Install: cp tools/hooks/pre-push .git/hooks/pre-push && chmod +x .git/hooks/pre-push
 # Needs python (3.8+) on PATH; standard library only. Without it the push is refused.
 root=$(git rev-parse --show-toplevel) || exit 1
-py=$(command -v python3 || command -v python) || { echo "pre-push: python not found, so nothing was checked; push refused" >&2; exit 1; }
+py=   # the first one that runs: on Windows, python3 can be a placeholder that only prints a hint
+for c in python3 python; do "$c" -c "" </dev/null >/dev/null 2>&1 && { py=$c; break; }; done
+[ -n "$py" ] || { echo "pre-push: python not found, so nothing was checked; push refused" >&2; exit 1; }
 exec "$py" "$root/tools/commit_email_check.py" --pre-push "$root"

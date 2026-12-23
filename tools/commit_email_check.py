@@ -86,6 +86,24 @@ def pre_push_revs(lines):
     return revs
 
 
+def known(repo, rev):
+    return subprocess.run(["git", "-C", repo, "cat-file", "-e", rev], stdout=subprocess.DEVNULL,
+                          stderr=subprocess.DEVNULL).returncode == 0
+
+
+def pushed_taggers(repo, revs, extra=frozenset()):
+    """(sha7, "tagger") for every annotated tag in revs, or inside such a tag, with a disallowed address."""
+    bad = []
+    for sha in revs:
+        while git(repo, "cat-file", "-t", sha).strip() == "tag":
+            head = dict(x.partition(" ")[::2] for x in git(repo, "cat-file", "tag", sha).split("\n\n", 1)[0].splitlines())
+            em = head.get("tagger", "").rpartition("<")[2].partition(">")[0]
+            if em and not allowed(em, extra):
+                bad.append((sha[:7], "tagger"))
+            sha = head["object"]
+    return bad
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("repo", nargs="?", default=".")
@@ -100,7 +118,11 @@ def main(argv=None):
             revs = pre_push_revs(sys.stdin.read().splitlines())
             if not revs:
                 return 0
+            # somebody else pushed first: git here does not know that commit, so check the whole history
+            revs = [r for r in revs if not r.startswith("^") or known(a.repo, r[1:])]
         bad = scan(a.repo, revs, extra)
+        if a.pre_push:
+            bad += pushed_taggers(a.repo, [r for r in revs if not r.startswith("^")], extra)
         ident = git(a.repo, "config", "user.email").strip() if a.pre_push else ""
     except (RuntimeError, OSError) as e:
         print("commit_email_check: " + str(e), file=sys.stderr)
