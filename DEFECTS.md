@@ -33,6 +33,7 @@ Real defects of this repository, each with the commit that fixed it and the test
 | key-file-utf-16 | A key file saved as UTF-16 or UTF-32 ended in a Python traceback instead of a message. | `841fc09` | `test_regressions.T.test_a_key_file_in_utf_16_is_refused_without_a_traceback` |
 | empty-option-runs-ungated | An empty `--metrics-url` (a shell variable that was not set) ran the benchmark with the gate off. | `19b3763` | `test_regressions.T.test_an_empty_metrics_url_does_not_switch_the_gate_off` |
 | key-file-cannot-be-opened | A key file that is missing or cannot be opened ended in a Python traceback. | `19b3763` | `test_regressions.T.test_a_key_file_that_cannot_be_opened_is_refused_without_a_traceback` |
+| cut-off-snapshot-line | One cut-off line in a counters snapshot file ended the report in a traceback. | `47fb6ad` | `test_regressions.Cycle8.test_a_cut_off_line_is_named_and_the_rest_is_reported` |
 
 One more defect is not in the table, because it is a file mode and not a text: `tools/hooks/pre-push` was not marked as executable, so on Linux git ignored the hook after the `cp` in the README and pushed without a check (macOS not tried). Found on 2026-12-22 by the first test that makes a real `git push`; the three tests `test_the_hook_...` in `tests/test_commit_email_check.py` fail on Linux without the mode.
 
