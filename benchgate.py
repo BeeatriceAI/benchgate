@@ -321,8 +321,24 @@ def _shown(value: float | None, fmt: str) -> str:
 
 def cmd_counters(a) -> int:
     if a.report:
-        with open(a.report, encoding="utf-8") as f:
-            rows = [json.loads(x) for x in f if x.strip()]
+        rows, bad = [], 0
+        try:
+            with open(a.report, encoding="utf-8", errors="replace") as f:
+                lines = list(f)
+        except OSError as err:
+            print("cannot read the snapshot file: %s" % err.strerror, file=sys.stderr)
+            return 2
+        for n, line in enumerate(lines, 1):
+            if not line.strip():
+                continue
+            try:                        # a cut-off line (full disk, power loss) costs that line, not the history
+                row = json.loads(line)
+                row["ts"], row["epoch"] + 0, row["v"].get
+            except (ValueError, KeyError, TypeError, AttributeError):
+                print("line %d: unreadable, skipped" % n, file=sys.stderr)
+                bad += 1
+                continue
+            rows.append(row)
         for p, q in zip(rows, rows[1:]):
             d = {what: counter_delta(p["v"], q["v"], what) for what in COUNTERS}
             if any(x is not None and x < 0 for x in d.values()):
@@ -337,7 +353,7 @@ def cmd_counters(a) -> int:
             ttft = total / n if n and total is not None else None
             print(q["ts"], "gen_tok/s=" + _shown(rate("gen"), "%.2f"), "prompt_tok/s=" + _shown(rate("prompt"), "%.1f"),
                   "req/h=" + _shown(rate("requests", 3600), "%.0f"), "mean_ttft_s=" + _shown(ttft, "%.2f"))
-        return 0
+        return 1 if bad else 0
     try:
         m = fetch_metrics(a.metrics_url)
     except NET_ERRORS as e:
@@ -348,8 +364,12 @@ def cmd_counters(a) -> int:
         print("nothing recorded: no counter of a known engine (%s) on the page" % ", ".join(ENGINES), file=sys.stderr)
         return 1
     rec = {"ts": dt.datetime.now().astimezone().isoformat(timespec="seconds"), "epoch": time.time(), "v": v}
-    with open(a.out, "a", encoding="utf-8") as f:
-        f.write(json.dumps(rec) + "\n")
+    with open(a.out, "ab+") as f:       # a cut-off last line must not swallow this snapshot too
+        if f.seek(0, os.SEEK_END):
+            f.seek(-1, os.SEEK_END)
+            if f.read(1) != b"\n":
+                f.write(b"\n")
+        f.write((json.dumps(rec) + "\n").encode("utf-8"))
     return 0
 
 

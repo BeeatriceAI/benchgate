@@ -659,5 +659,25 @@
     ]
    }
   ]
+ },
+ {
+  "id": "cut-off-snapshot-line",
+  "fixed": "2026-12-23",
+  "commit": "47fb6ad",
+  "file": "benchgate.py",
+  "what": "One cut-off line in a counters snapshot file ended the report in a traceback.",
+  "test": "test_regressions.Cycle8.test_a_cut_off_line_is_named_and_the_rest_is_reported",
+  "fails_with": "JSONDecodeError",
+  "fails_at": "rc, out, err = self.report(path)",
+  "undo": [
+   {
+    "fixed": [
+     "            except (ValueError, KeyError, TypeError, AttributeError):"
+    ],
+    "before": [
+     "            except ZeroDivisionError:"
+    ]
+   }
+  ]
  }
 ]

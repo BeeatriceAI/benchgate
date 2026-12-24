@@ -5,6 +5,7 @@ Not run against a live llama.cpp or vLLM server: tested on synthetic pages.
 - **Fixed, may need action:** an empty `--metrics-url` (for example from a shell variable that was not set) ran the benchmark with the gate off, on a server that may be in use. It now exits 2 and sends nothing; so does an empty `--key-file`. To run ungated, leave the option out.
 - Fixed: a key file that is missing or cannot be opened ended in a traceback. It is now a message and exit 2.
 - **Fixed, may need action:** an answer that broke off between two events was saved as `ok`. A row is now an `error` unless the stream had a `[DONE]` line, a `finish_reason` or a usage event; a server that sends none of the three always gives `error`.
+- Fixed: one cut-off line in a `counters` snapshot file ended `--report` in a traceback, and the next snapshot was appended to that same line. The line is now named and skipped, the rest is reported, and the exit code is 1; a snapshot file that cannot be read is a message and exit 2.
 - Fixed: `counters` on llama.cpp stored nothing, exited 0, and the report showed 0.00 tokens per second. It now reads llama.cpp's token counters.
 - Changed: `counters` exits 1 and writes nothing when the page is unreadable or has no known counter.
 - Changed: `counters --report` prints `not measured` for anything a server did not publish (before: `0` or `nan`). Scripts that parse the numbers must handle it.
