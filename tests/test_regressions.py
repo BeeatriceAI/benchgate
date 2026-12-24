@@ -417,5 +417,44 @@ class Cycle2(unittest.TestCase):
             self.assertIn('version = "%s"' % bg.__version__, f.read())
 
 
+class Cycle8(unittest.TestCase):
+    """A snapshot file is appended to by a scheduler: one cut-off line must not cost the history."""
+
+    ROW = '{"ts": "t%d", "epoch": %d, "v": {"vllm:generation_tokens_total": %d}}\n'
+
+    def report(self, path):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            rc = bg.main(["counters", "--report", path])
+        return rc, out.getvalue(), err.getvalue()
+
+    def file(self, text):
+        d = tempfile.TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        path = os.path.join(d.name, "c.jsonl")
+        with open(path, "w", encoding="utf-8", newline="\n") as f:
+            f.write(text)
+        return path
+
+    def test_a_cut_off_line_is_named_and_the_rest_is_reported(self):
+        path = self.file(self.ROW % (1, 100, 10) + '{"ts": "t2", "ep\n' + self.ROW % (3, 110, 60))
+        rc, out, err = self.report(path)
+        self.assertEqual(rc, 1, err)                       # something was not read: not a clean run
+        self.assertIn("line 2: unreadable", err)
+        self.assertIn("gen_tok/s=5.00", out)
+
+    def test_a_snapshot_after_a_cut_off_line_starts_on_its_own_line(self):
+        path = self.file('{"ts": "t1", "ep')
+        with mock.patch.object(bg, "fetch_metrics", return_value={"vllm:generation_tokens_total": 1.0}):
+            self.assertEqual(bg.main(["counters", "--metrics-url", "http://x/metrics", "--out", path]), 0)
+        with open(path, encoding="utf-8") as f:
+            self.assertEqual(json.loads(f.read().splitlines()[-1])["v"], {"vllm:generation_tokens_total": 1.0})
+
+    def test_a_missing_snapshot_file_is_a_message(self):
+        rc, _, err = self.report(os.path.join(tempfile.gettempdir(), "benchgate-no-such-dir", "c.jsonl"))
+        self.assertEqual(rc, 2)
+        self.assertIn("cannot read the snapshot file", err)
+
+
 if __name__ == "__main__":
     unittest.main()
