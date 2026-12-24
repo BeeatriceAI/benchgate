@@ -610,14 +610,52 @@
   "undo": [
    {
     "fixed": [
-     "            try:",
-     "                key = f.read()",
-     "            except UnicodeDecodeError:                          # for example UTF-16; the traceback would quote a byte",
-     "                print(\"the key file is not UTF-8 text; save the key file as UTF-8 (or ASCII)\", file=sys.stderr)",
-     "                return 2"
+     "        except UnicodeDecodeError:                              # for example UTF-16; the traceback would quote a byte",
+     "            print(\"the key file is not UTF-8 text; save the key file as UTF-8 (or ASCII)\", file=sys.stderr)",
+     "            return 2"
     ],
     "before": [
-     "            key = f.read()"
+     ""
+    ]
+   }
+  ]
+ },
+ {
+  "id": "empty-option-runs-ungated",
+  "fixed": "2026-12-23",
+  "commit": "19b3763",
+  "file": "benchgate.py",
+  "what": "An empty `--metrics-url` (a shell variable that was not set) ran the benchmark with the gate off.",
+  "test": "test_regressions.T.test_an_empty_metrics_url_does_not_switch_the_gate_off",
+  "fails_with": "!= (2, 0)",
+  "fails_at": "self.assertEqual((rc, posts), (2, 0), text)",
+  "undo": [
+   {
+    "fixed": [
+     "        if value is not None and not value.strip():"
+    ],
+    "before": [
+     "        if False:"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "key-file-cannot-be-opened",
+  "fixed": "2026-12-23",
+  "commit": "19b3763",
+  "file": "benchgate.py",
+  "what": "A key file that is missing or cannot be opened ended in a Python traceback.",
+  "test": "test_regressions.T.test_a_key_file_that_cannot_be_opened_is_refused_without_a_traceback",
+  "fails_with": "Error: [Errno",
+  "fails_at": "rc, text, posts = self.run_with_key(\"\", \"--key-file\", path)",
+  "undo": [
+   {
+    "fixed": [
+     "        except OSError as e:"
+    ],
+    "before": [
+     "        except ZeroDivisionError as e:"
     ]
    }
   ]

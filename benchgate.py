@@ -217,14 +217,22 @@ def one_request(base: str, model: str, prompt: str, max_tokens: int, key: str | 
 
 
 def cmd_run(a) -> int:
+    # an unset shell variable arrives as "": refuse it, or the run would go on without the gate or the key file
+    for flag, value in (("--metrics-url", a.metrics_url), ("--key-file", a.key_file)):
+        if value is not None and not value.strip():
+            print("%s was given an empty value" % flag, file=sys.stderr)
+            return 2
     key = os.environ.get("BENCHGATE_KEY")
     if a.key_file:
-        with open(a.key_file, encoding="utf-8-sig") as f:       # some Windows editors add a byte order mark
-            try:
+        try:
+            with open(a.key_file, encoding="utf-8-sig") as f:   # some Windows editors add a byte order mark
                 key = f.read()
-            except UnicodeDecodeError:                          # for example UTF-16; the traceback would quote a byte
-                print("the key file is not UTF-8 text; save the key file as UTF-8 (or ASCII)", file=sys.stderr)
-                return 2
+        except OSError as e:
+            print("cannot read the key file: %s" % e.strerror, file=sys.stderr)
+            return 2
+        except UnicodeDecodeError:                              # for example UTF-16; the traceback would quote a byte
+            print("the key file is not UTF-8 text; save the key file as UTF-8 (or ASCII)", file=sys.stderr)
+            return 2
     key = (key or "").strip()
     if key and not (key.isascii() and key.isprintable()):       # Python's own error would quote it
         print("the access key may hold only printable ASCII characters (no line break inside it)", file=sys.stderr)
