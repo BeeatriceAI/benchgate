@@ -325,8 +325,8 @@ def cmd_counters(a) -> int:
         try:
             with open(a.report, encoding="utf-8", errors="replace") as f:
                 lines = list(f)
-        except OSError as e:
-            print("cannot read the snapshot file: %s" % e.strerror, file=sys.stderr)
+        except OSError as err:
+            print("cannot read the snapshot file: %s" % err.strerror, file=sys.stderr)
             return 2
         for n, line in enumerate(lines, 1):
             if not line.strip():
