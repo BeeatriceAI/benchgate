@@ -127,6 +127,8 @@ Each reason is the tool's own text (version 0.3.0.dev0, 2026-12-22). Every row i
 
 Tests: `python -m unittest discover -s tests` (81 tests, about two minutes without output). CI runs the tests on Linux (Python 3.9, 3.12, 3.14) and Windows (3.12). [DEFECTS.md](DEFECTS.md) lists past defects; `python tools/revert_check.py` undoes each fix in a temporary copy and checks that its test then fails. [GUARANTEES.md](GUARANTEES.md) names the test for each promise of the tool; a test takes each promise out of a copy of the code and requires the named test to fail.
 
+Coverage: CI measures line and branch coverage of `benchgate.py` and fails under 94% (measured 96% on 2026-12-26, Windows, Python 3.14). The number says which lines ran, not that each is checked.
+
 ## Results
 
 **No real-server result yet.** A benchmark of the published Qwen4 quant needs a llama.cpp or vLLM server that is idle and exposes metrics, and none was available for an unattended run on 2026-12-18. So this repository publishes no measured table and no chart: a chart of synthetic numbers would be misleading.

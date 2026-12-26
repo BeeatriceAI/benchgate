@@ -2,6 +2,7 @@
 
 ## Unreleased (0.3.0.dev0)
 Not run against a live llama.cpp or vLLM server: tested on synthetic pages.
+- Added: line and branch coverage in CI, with a floor.
 - **Fixed, may need action:** an empty `--metrics-url` (for example from a shell variable that was not set) ran the benchmark with the gate off, on a server that may be in use. It now exits 2 and sends nothing; so does an empty `--key-file`. To run ungated, leave the option out.
 - Fixed: a key file that is missing or cannot be opened ended in a traceback. It is now a message and exit 2.
 - **Fixed, may need action:** an answer that broke off between two events was saved as `ok`. A row is now an `error` unless the stream had a `[DONE]` line, a `finish_reason` or a usage event; a server that sends none of the three always gives `error`.
