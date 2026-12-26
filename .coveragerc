@@ -1,0 +1,8 @@
+[run]
+branch = True
+patch = subprocess
+source = .
+
+[report]
+include = benchgate.py
+show_missing = True
