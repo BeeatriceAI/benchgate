@@ -253,14 +253,14 @@
  },
  {
   "id": "no-key-kept",
-  "guarantee": "The key is not written or printed. In an error message it is replaced where it appears word for word.",
+  "guarantee": "The key is not written or printed. In an error message it is replaced where it appears word for word, also with backslashes before its quotes, slashes or backslashes.",
   "file": "benchgate.py",
   "test": "test_regressions.T.test_the_key_is_in_no_saved_error",
   "fails_with": "'example-key-123' unexpectedly found in",
   "undo": [
    {
     "fixed": [
-     "                    why = why.replace(key, \"[key]\")"
+     "                    why = key_pattern(key).sub(\"[key]\", why)"
     ],
     "before": [
      "                    pass"

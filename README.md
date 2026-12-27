@@ -9,7 +9,7 @@
 **It has never been run against a real server.** Everything in the repository was tested on a small fake server that is part of the repository, or on metrics pages written by hand. No number here says anything about a real model or a real machine.
 
 <!-- facts: written by tools/facts.py, do not edit by hand -->
-**Facts**, counted by `tools/facts.py` and checked in CI: 159 tests; coverage floor 94%; CI on Linux (Python 3.9, 3.12, 3.14) and Windows (Python 3.12); last release 0.2.0, 2026-12-22; 52 defects listed, the fixes of 42 are not in that release; runs against a real server: 0
+**Facts**, counted by `tools/facts.py` and checked in CI: 160 tests; coverage floor 94%; CI on Linux (Python 3.9, 3.12, 3.14) and Windows (Python 3.12); last release 0.2.0, 2026-12-22; 53 defects listed, the fixes of 43 are not in that release; runs against a real server: 0
 <!-- /facts -->
 
 ## Try it in one minute
@@ -88,7 +88,7 @@ After a request that failed, nobody can tell whether the counter should have mov
 
 **The request.** One at a time, streaming. Every prompt has a random number near its start, so that a prefix cache cannot hold the rest of it. This was not checked on a real server. Time to first token runs from the start of the request to the first streamed content or reasoning text. Tokens per second are (completion tokens - 1) / (end - first token), with the token count that the server reports.
 
-**What is stored.** No prompt and no answer text. The access key comes from a file or from `BENCHGATE_KEY`, and the tool does not write or print it. An error message is saved (200 characters, with our own words). The key is removed from it where it appears word for word; an encoded, shortened or altered copy stays. Read the error rows before you share a file.
+**What is stored.** No prompt and no answer text. The access key comes from a file or from `BENCHGATE_KEY`, and the tool does not write or print it. An error message is saved (200 characters, with our own words). The key is removed from it where it appears word for word, also with backslashes before its quotes, slashes or backslashes; an encoded, shortened or altered copy stays. Read the error rows before you share a file.
 
 **`counters`** stores a snapshot of the engine's own counters. Its report gives tokens per second, requests per hour and the mean time to first token between snapshots, and skips counter resets after an engine restart.
 

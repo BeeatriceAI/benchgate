@@ -128,6 +128,20 @@ class T(unittest.TestCase):
         self.assertNotIn("example-key-123", text)
         self.assertIn("no access for [key]", text)
 
+    def test_a_key_with_a_quote_or_backslash_is_in_no_saved_error(self):
+        """Python prints an error object with such characters escaped, so the key did not stand there word for word."""
+        keys = ("exa'mple\"key-123", "example\\key-123", "exa\\'mple\\\\key/-123", "'example\"-key-123\\")
+        for key in keys:
+            said = "both ' and \" here, bad key %s, sorry" % key
+            shapes = (said, {"message": said}, {"message": json.dumps({"detail": said})}, {"message": json.dumps(json.dumps(said)).replace("/", "\\/")})
+            for n, error in enumerate(shapes):
+                with self.subTest(key=key, shape=n):
+                    _, text, _ = self.run_with_key(key, events=[{"error": error}])
+                    self.assertIn("bad key", text)
+                    self.assertNotIn("-123", text, "the key is in the output, escaped")
+                    self.assertIn("[key]", text)
+                    self.assertIn("sorry", text)            # and nothing after it is lost
+
     def test_a_refused_request_is_closed(self):
         """Newer Python versions print an unclosed one as a warning, with the server's text and so with the key."""
         with mock.patch.object(urllib.error.HTTPError, "close") as close:

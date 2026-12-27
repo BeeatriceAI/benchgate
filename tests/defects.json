@@ -444,7 +444,7 @@
   "undo": [
    {
     "fixed": [
-     "                    why = why.replace(key, \"[key]\")"
+     "                    why = key_pattern(key).sub(\"[key]\", why)"
     ],
     "before": [
      "                    pass"
@@ -493,7 +493,7 @@
    },
    {
     "fixed": [
-     "                    why = why.replace(key, \"[key]\")"
+     "                    why = key_pattern(key).sub(\"[key]\", why)"
     ],
     "before": [
      "                    pass"
@@ -1212,6 +1212,26 @@
     ],
     "before": [
      "    if False:"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "escaped-key-in-error-text",
+  "fixed": "2026-12-27",
+  "release": null,
+  "commit": "27d1f38",
+  "file": "benchgate.py",
+  "what": "The fix for key-in-error-text looked for the key word for word. Inside an error object Python prints a quote or a backslash with a backslash before it, so a key that holds one was still saved. (review)",
+  "test": "test_regressions.T.test_a_key_with_a_quote_or_backslash_is_in_no_saved_error",
+  "fails_with": "the key is in the output, escaped",
+  "undo": [
+   {
+    "fixed": [
+     "                    why = key_pattern(key).sub(\"[key]\", why)"
+    ],
+    "before": [
+     "                    why = why.replace(key, \"[key]\")"
     ]
    }
   ]

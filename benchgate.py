@@ -321,6 +321,17 @@ def _count(v):
     return v if type(v) in (int, float) and 0 <= v < 1e15 else None
 
 
+def key_pattern(key: str) -> re.Pattern:
+    """Finds the key also where Python or JSON put backslashes before its quotes, slashes and backslashes, once or more often."""
+    out = ""
+    for part in re.findall(r"\\+|[^\\]", key):
+        if part[0] == "\\":
+            out += r"(?<!\\)\\{%d,}" % len(part)      # a whole run at once, so that a long one costs no time
+        else:
+            out += (r"\\*" if out and part in "'\"/" and not out.endswith(",}") else "") + re.escape(part)
+    return re.compile(out)
+
+
 def one_request(base: str, model: str, prompt: str, max_tokens: int, key: str | None, timeout: float = 600.0,
                 times: dict | None = None) -> dict:
     """times: receives the clock readings sent, first (token) and end, also of a request that fails."""
@@ -555,7 +566,7 @@ def _run(a) -> int:
                 if isinstance(e, urllib.error.HTTPError):
                     e.close()                       # else newer Python versions print it in a warning, with the key
                 if key:                             # the server can repeat the key; remove it before the cut
-                    why = why.replace(key, "[key]")
+                    why = key_pattern(key).sub("[key]", why)
                 row.update(status="error", reason=why[:200])
                 uncounted += 1
                 log("answer", row=len(out["runs"]), times=times, error=type(e).__name__)
