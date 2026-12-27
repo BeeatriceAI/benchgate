@@ -4,7 +4,8 @@ behaviour back; it is not always the old code word for word. Standard library on
 
     python tools/revert_check.py            # all defects; or name some ids
     python tools/revert_check.py --history  # use the real file from git instead: the test must fail on
-                                            # the parent of the fix commit and pass on the fix commit
+                                            # the parent of the fix commit and pass on the fix commit,
+                                            # and the commit must carry the date that the row gives
 
 Exit 0 only if every defect is proven. This shows that the tests notice these defects, nothing more.
 """
@@ -77,6 +78,9 @@ def problem(row, history=False):
         try:
             if history:
                 without, fixed = from_git(row, row["commit"] + "^"), from_git(row, row["commit"])
+                dated = subprocess.run(["git", "show", "-s", "--format=%cs", row["commit"]], cwd=ROOT, stdout=subprocess.PIPE).stdout.decode().strip()
+                if dated != row.get("fixed"):
+                    return "the fix commit is dated %s, the row says %s" % (dated, row.get("fixed"))
             else:
                 without, fixed = undone(now, row["undo"]), now
         except ValueError as e:
