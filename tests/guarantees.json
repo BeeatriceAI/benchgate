@@ -390,7 +390,7 @@
  },
  {
   "id": "live-page",
-  "guarantee": "If the prompt token counter does not move after our own request, that result is not counted and the run ends.",
+  "guarantee": "If the prompt token counter does not move after our own request, that result is not counted; the run ends once our tokens must have shown.",
   "file": "benchgate.py",
   "test": "test_review.Review.test_a_frozen_page_is_noticed_after_one_request_and_ends_the_run",
   "fails_with": "!= (1, ['contaminated'], 1)",
@@ -426,6 +426,23 @@
     ],
     "before": [
      "                if False:"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "failed-answer",
+  "guarantee": "If our request failed and the prompt token counter did not move, the run ends.",
+  "file": "benchgate.py",
+  "test": "test_review.Review.test_a_failed_answer_does_not_let_a_frozen_page_pass",
+  "fails_with": "!= (1, ['error'], 1)",
+  "undo": [
+   {
+    "fixed": [
+     "                if why and why.startswith(NOT_LIVE):"
+    ],
+    "before": [
+     "                if why and not failed and why.startswith(NOT_LIVE):"
     ]
    }
   ]

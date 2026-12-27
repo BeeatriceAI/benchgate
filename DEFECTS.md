@@ -47,6 +47,10 @@ Real defects of this repository, each with the commit that fixed it and the test
 | cut-page | A page that was cut off, with code 206 or without a length, was read as if it were whole. (review) | `d3357b0` | `test_review.Review.test_a_page_that_was_cut_short_is_refused` |
 | old-sample | The timestamp of a sample was not looked at, so numbers hours old counted as now. (review) | `d3357b0` | `test_review.Review.test_an_old_sample_does_not_count` |
 | other-names | Names in capital letters or with other words (`ongoing`, `tgi_queue_size`) were not taken for requests. (review) | `d3357b0` | `test_review.Review.test_requests_under_other_names_are_seen` |
+| restart-in-the-second-look | If the engine restarted between the two looks, other clients' tokens were not noticed for the rest of the run. (review) | `9fa9cce` | `test_review.Review.test_a_restart_at_any_read_does_not_switch_the_token_check_off` |
+| restart-without-a-counter | The same if the first page after a restart had no token counter yet. (review) | `9fa9cce` | `test_review.Review.test_a_restart_with_a_page_that_has_no_counter_yet` |
+| counter-in-steps | llama.cpp shows its token counter with six digits, so from some millions on a live page could be taken for a frozen one, and the run ended. (review) | `9fa9cce` | `test_review.Review.test_a_counter_shown_in_steps_is_not_taken_for_a_frozen_one` |
+| failed-answer-not-checked | After a failed answer the page was not checked, so on a frozen page every request went out. (review) | `9fa9cce` | `test_review.Review.test_a_failed_answer_does_not_let_a_frozen_page_pass` |
 
 One more defect is not in the table, because it is a file mode and not a text: `tools/hooks/pre-push` was not marked as executable, so on Linux git ignored the hook after the `cp` in the README and pushed without a check (macOS not tried). Found on 2026-12-22 by the first test that makes a real `git push`; the three tests `test_the_hook_...` in `tests/test_commit_email_check.py` fail on Linux without the mode.
 

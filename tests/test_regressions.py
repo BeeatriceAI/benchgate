@@ -71,7 +71,7 @@ class T(unittest.TestCase):
         self.addCleanup(s.srv.shutdown)
         # these tests count the reads of the page, and older code read it once: the second look has its own in test_review.py
         with tempfile.TemporaryDirectory() as d, contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()), \
-                mock.patch.object(bg, "look_again", lambda *a, **k: (None, None), create=True):
+                mock.patch.object(bg, "look_again", lambda sample, seconds, first, *a: (None, first), create=True):
             out = os.path.join(d, "o.json")
             rc = bg.main(["run", "--base", s.url + "/v1", "--model", "m", "--metrics-url", s.url + "/metrics",
                           "--pause", "0", "--out", out, "--words"] + list(words) + list(extra))

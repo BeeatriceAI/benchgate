@@ -5,7 +5,9 @@ Not run against a live llama.cpp or vLLM server: tested on synthetic pages.
 - **Fixed, may need action:** a metrics page without the prompt token counter switched off the check for other clients' tokens without a word. It is now refused. Name the counter with `--prompt-tokens-metric`, or give the check up with `--no-prompt-tokens-metric`.
 - **Changed, may need action:** the page is read twice, `--second-look` seconds apart (default 1), before each request, because vLLM, SGLang and TGI can show 0 while a request is in its first step. Each request takes that much longer.
 - **Changed, may need action:** the metrics page must come with code 200, with a length, whole, within 5 seconds and below 16 MiB, and not from a cache that says so. Samples with an old timestamp are not used. A page from a server that gives no length is refused.
-- Fixed: a page that never changes was trusted for the whole run. If the prompt token counter does not move after our own request, the row is `contaminated` and the run ends with exit code 1.
+- Fixed: a page that never changes was trusted for the whole run. If the prompt token counter does not move after our own request, the row is `contaminated` and the run ends with exit code 1. This also happens after a failed request, so one refused request can end a run.
+- Added: status `unverified` (not counted) for a row where the counter did not move but is shown in steps too large to tell, as llama.cpp does from 1 million on.
+- Fixed: after an engine restart that fell between two reads of one row, or whose first page had no counter, other clients' tokens were not noticed any more.
 - Fixed: requests under names in capital letters, with words such as `ongoing`, or in the quoted form were not seen; nor was TGI's queue if only its batch size was named.
 - Added: the output holds `second_look_s`, `max_foreign_prompt_tokens` and, per row, `cached_tokens`.
 - Fixed: these pages looked idle and are now refused: requests in another state than running or waiting (`vllm:num_requests_swapped`), a second engine on the page, a label set that cannot be read or is negative. `--ignore-metric` passes over a gauge that is harmless.

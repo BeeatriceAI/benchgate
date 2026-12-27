@@ -25,7 +25,7 @@ Benchmark tools assume a dedicated server. On a shared one, a benchmark steals G
 ## Design
 
 - **Busy gate** (before every request): read the engine's Prometheus `/metrics` (vLLM or llama.cpp metric names) and defer the request if requests are running or waiting, if other clients' prompt tokens grew by more than a threshold since the start (our own tokens are subtracted), or if the page cannot be read, lacks a number the gate needs, or shows requests under a name the gate does not know (fail closed). `--pause` seconds pass before the next check. If the page looks idle, benchgate waits `--second-look` seconds (default 1) and reads it again: both looks must pass, and no prompt tokens may have been counted in between. Deferred requests are recorded with a reason and never counted as results.
-- **Check after every request:** the row is marked `contaminated` and not counted if requests are still running or waiting, if other clients' prompt tokens grew past the threshold, if the token counter fell (engine restart) or disappeared, or if the metrics page is gone. If the counter does not move at all after our own request, the page is old or belongs to another server: the row is `contaminated` and the run ends with exit code 1. One running request gets `--settle` seconds (default 3) to disappear, because it can be our own.
+- **Check after every request:** the row is marked `contaminated` and not counted if requests are still running or waiting, if other clients' prompt tokens grew past the threshold, if the token counter fell (engine restart) or disappeared, or if the metrics page is gone. If the counter does not move at all after our own request, the page is old or belongs to another server: the row is `contaminated` and the run ends with exit code 1. The same holds if our request failed, because then nobody can tell; one refused request on a live server therefore ends the run too. One running request gets `--settle` seconds (default 3) to disappear, because it can be our own.
 - **Prefix-cache defeat:** every prompt starts with a random nonce, so prefill cost is real.
 - **One request at a time**, streaming. TTFT = request start to first streamed content/reasoning delta (includes gateway, TLS, queue, prefill). Decode tokens/s = (completion_tokens - 1) / (end - first token), tokens as reported by the server.
 - **No prompt or response text is stored.** Bearer token from a file or `BENCHGATE_KEY`, which the tool does not write or print. An error message is saved (200 characters, with our own words); the key is removed from it where it appears word for word, but an encoded, shortened or altered copy stays. Read the error rows before you share a file.
@@ -74,6 +74,8 @@ python benchgate.py run ... --running-metric sglang:num_running_reqs --waiting-m
 - llama.cpp in router mode needs `/metrics?model=NAME` and then shows that model only.
 
 `counters` reads the token counters of both engines (`vllm:generation_tokens_total` / `llamacpp:tokens_predicted_total` and the prompt counters above) and, on vLLM only, request and first-token numbers. What a server did not publish is reported as `not measured`, so on llama.cpp `req/h` and `mean_ttft_s` always are. If the page is unreadable or has none of these counters, nothing is recorded and the exit code is 1.
+
+**llama.cpp shows its token counter with six digits.** From 1 million on it moves in steps of 10, from 100 million in steps of 1,000, from 1,000 million in steps of 10,000. If it has not moved, but we have sent no more than one step of tokens since it last did, the row is `unverified`: not counted, and the run goes on. So on a server that has run for long, use longer prompts or expect such rows. From 1,000 million on, a step is larger than the threshold for other clients' tokens, and an idle server can be deferred. Growth smaller than a step is not seen.
 
 ## Smoke test with no GPU (two terminals)
 
@@ -135,7 +137,8 @@ Each reason is the tool's own text (version 0.3.0.dev0, 2026-12-27). Every row i
 | vLLM names, 3 running | deferred: `3 request(s) running or waiting` | no |
 | A second look finds requests, or prompt tokens counted since the first | deferred, with that reason | no |
 | Code 206, no length, cut short, too large, too slow, from a cache | deferred: `metrics unreadable (fail closed): ` and what is wrong | no |
-| Never changes, although our own request was answered | contaminated: `the prompt token counter did not grow after our own request: the page is old, or not the one of this server`; the run ends | one, not counted |
+| Never changes, and fewer of our tokens were sent than one step of the counter | unverified: `not verifiable: the prompt token counter did not move, ...` | yes, not counted |
+| Never changes, although our own request was answered, or our request failed | contaminated (or error): `the prompt token counter did not grow after our own request: the page is old, or not the one of this server`; the run ends | one, not counted |
 | Nothing listening, or an empty page | deferred: `metrics unreadable (fail closed)` | no |
 | An error code, such as 401 (key wanted), 404 or 501 (llama.cpp without `--metrics`) | the same with the code: `metrics unreadable (fail closed): HTTP 404` | no |
 | Another engine's names only, or a login page with code 200 | deferred: `no running and waiting metrics of a known engine (vllm, llama.cpp) on the page; name yours with --running-metric (fail closed)` | no |
@@ -152,7 +155,7 @@ Each reason is the tool's own text (version 0.3.0.dev0, 2026-12-27). Every row i
 | Idle before, page gone after | contaminated: `metrics unreadable after the request` | yes, not counted |
 | No `--metrics-url` | runs; the output JSON says `"gated": false` | yes, gate off by design |
 
-Tests: `python -m unittest discover -s tests` (135 tests; several minutes without output). CI runs the tests on Linux (Python 3.9, 3.12, 3.14) and Windows (3.12). [DEFECTS.md](DEFECTS.md) lists past defects; `python tools/revert_check.py` undoes each fix in a temporary copy and checks that its test then fails. [GUARANTEES.md](GUARANTEES.md) names the test for each promise of the tool; a test takes each promise out of a copy of the code and requires the named test to fail.
+Tests: `python -m unittest discover -s tests` (141 tests; several minutes without output). CI runs the tests on Linux (Python 3.9, 3.12, 3.14) and Windows (3.12). [DEFECTS.md](DEFECTS.md) lists past defects; `python tools/revert_check.py` undoes each fix in a temporary copy and checks that its test then fails. [GUARANTEES.md](GUARANTEES.md) names the test for each promise of the tool; a test takes each promise out of a copy of the code and requires the named test to fail.
 
 Coverage: CI measures line and branch coverage of `benchgate.py` and fails under 94% (measured 96% on 2026-12-26, Windows, Python 3.14). The number says which lines ran, not that each is checked.
 

@@ -72,7 +72,7 @@
   "undo": [
    {
     "fixed": [
-     "                if start is None or counter_fell(now, last, named) or counter_is_new(now, start, named):"
+     "                if start is None or counter_fell(now, last, named) or counter_fell(now, start, named) or counter_is_new(now, start, named):"
     ],
     "before": [
      "                if start is not None and counter_fell(now, last, named):"
@@ -208,7 +208,7 @@
   "undo": [
    {
     "fixed": [
-     "                if start is None or counter_fell(now, last, named) or counter_is_new(now, start, named):"
+     "                if start is None or counter_fell(now, last, named) or counter_fell(now, start, named) or counter_is_new(now, start, named):"
     ],
     "before": [
      "                if start is None:"
@@ -714,10 +714,10 @@
   "undo": [
    {
     "fixed": [
-     "                if start is None or counter_fell(now, last, named) or counter_is_new(now, start, named):"
+     "                if start is None or counter_fell(now, last, named) or counter_fell(now, start, named) or counter_is_new(now, start, named):"
     ],
     "before": [
-     "                if start is None or counter_fell(now, last, named):"
+     "                if start is None or counter_fell(now, last, named) or counter_fell(now, start, named):"
     ]
    }
   ]
@@ -971,6 +971,99 @@
     ],
     "before": [
      "re.match(r\"(?=.*req)(?=.*(?:running|waiting))\", n)"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "restart-in-the-second-look",
+  "fixed": "2026-12-27",
+  "commit": "9fa9cce",
+  "file": "benchgate.py",
+  "what": "If the engine restarted between the two looks, other clients' tokens were not noticed for the rest of the run. (review)",
+  "test": "test_review.Review.test_a_restart_at_any_read_does_not_switch_the_token_check_off",
+  "fails_with": "Regex didn't match",
+  "undo": [
+   {
+    "fixed": [
+     " or counter_fell(now, start, named)"
+    ],
+    "before": [
+     ""
+    ]
+   },
+   {
+    "fixed": [
+     "                    if not why:         # else"
+    ],
+    "before": [
+     "                    last = now or last",
+     "                    if not why:         # else"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "restart-without-a-counter",
+  "fixed": "2026-12-27",
+  "commit": "9fa9cce",
+  "file": "benchgate.py",
+  "what": "The same if the first page after a restart had no token counter yet. (review)",
+  "test": "test_review.Review.test_a_restart_with_a_page_that_has_no_counter_yet",
+  "fails_with": "Regex didn't match",
+  "undo": [
+   {
+    "fixed": [
+     " or counter_fell(now, start, named)"
+    ],
+    "before": [
+     ""
+    ]
+   },
+   {
+    "fixed": [
+     "                if counter_is_new(now, {}, named):"
+    ],
+    "before": [
+     "                if now:"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "counter-in-steps",
+  "fixed": "2026-12-27",
+  "commit": "9fa9cce",
+  "file": "benchgate.py",
+  "what": "llama.cpp shows its token counter with six digits, so from some millions on a live page could be taken for a frozen one, and the run ended. (review)",
+  "test": "test_review.Review.test_a_counter_shown_in_steps_is_not_taken_for_a_frozen_one",
+  "fails_with": "!= (6, {",
+  "undo": [
+   {
+    "fixed": [
+     "                if unmoved > step:"
+    ],
+    "before": [
+     "                if True:"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "failed-answer-not-checked",
+  "fixed": "2026-12-27",
+  "commit": "9fa9cce",
+  "file": "benchgate.py",
+  "what": "After a failed answer the page was not checked, so on a frozen page every request went out. (review)",
+  "test": "test_review.Review.test_a_failed_answer_does_not_let_a_frozen_page_pass",
+  "fails_with": "!= (1, ['error'], 1)",
+  "undo": [
+   {
+    "fixed": [
+     "                if why and why.startswith(NOT_LIVE):"
+    ],
+    "before": [
+     "                if why and not failed and why.startswith(NOT_LIVE):"
     ]
    }
   ]
