@@ -1,6 +1,6 @@
 """The trace tool, run against examples/fake_server.py. This shows that the tool records and checks; it is no result
 from a real server, and the tool has to say so itself."""
-import contextlib, hashlib, io, json, os, sys, tempfile, threading, unittest
+import contextlib, hashlib, io, json, os, subprocess, sys, tempfile, threading, unittest
 from http.server import ThreadingHTTPServer
 from unittest import mock
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
@@ -16,7 +16,7 @@ class Quiet(ThreadingHTTPServer):
 class Capture(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        """One capture for all tests that only read it."""
+        """One capture for all tests that only read it. 3 is the exit code for: shown, but synthetic."""
         cls.dir = tempfile.TemporaryDirectory()
         cls.addClassCleanup(cls.dir.cleanup)
         cls.code, cls.said, cls.trace, cls.run_file = cls.capture(cls.dir.name)
@@ -24,16 +24,16 @@ class Capture(unittest.TestCase):
             cls.events = [json.loads(x) for x in f]
 
     @staticmethod
-    def capture(folder, *extra, busy=False):
+    def capture(folder, *extra, busy=False, handler=fake_server.H):
         fake_server.BUSY = busy
-        srv = Quiet(("127.0.0.1", 0), fake_server.H)
+        srv = Quiet(("127.0.0.1", 0), handler)
         threading.Thread(target=srv.serve_forever, daemon=True).start()
         url = "http://127.0.0.1:%d" % srv.server_address[1]
         trace, out = os.path.join(folder, "t.jsonl"), os.path.join(folder, "run.json")
         try:
             with contextlib.redirect_stdout(io.StringIO()) as said, contextlib.redirect_stderr(said):
                 code = lt.main(["capture", "--trace", trace, "--server", "fake server of this repository", "--base", url + "/v1",
-                                "--model", "m", "--metrics-url", url + "/metrics", "--pause", "0.2", "--out", out] + list(extra))
+                                "--model", "m", "--metrics-url", url + "/metrics", "--pause", "0.2", "--second-look", "0.1", "--out", out] + list(extra))
         finally:
             srv.shutdown()
             srv.server_close()
@@ -64,15 +64,64 @@ class Capture(unittest.TestCase):
         return next(e for e in events if e["event"] == kind and all(e.get(k) == v for k, v in having.items()))
 
     def test_the_capture_shows_deferral_and_resume_and_says_it_is_synthetic(self):
-        self.assertEqual(self.code, 0, self.said)
+        self.assertEqual(self.code, 3, self.said)
         with open(self.run_file, encoding="utf-8") as f:
             states = " ".join(r["status"] for r in json.load(f)["runs"])
         self.assertRegex(states, r"\Aok( deferred)+( ok){1,2}\Z")
         code, said = self.check(self.trace, "--run", self.run_file)
-        self.assertEqual(code, 0, said)
+        self.assertEqual(code, 3, said)
         self.assertIn("SYNTHETIC", said)
         self.assertIn("DEFERRAL AND RESUME: shown", said)
-        self.assertNotIn("SYNTHETIC", self.changed(lambda ev: [e["values"].pop(lt.FAKE, 0) for e in ev if e["event"] == "metrics"] and None, True)[1])
+        code, said = self.changed(lambda ev: [e["values"].pop(lt.FAKE, 0) for e in ev if e["event"] == "metrics"] and None, True)
+        self.assertEqual(code, 0)                       # a mark can be taken out: the text must say what that means
+        self.assertIn("cannot prove that the server was real", said)
+
+    def test_the_command_line_does_not_exit_0_for_a_synthetic_trace(self):
+        p = subprocess.run([sys.executable, "-B", os.path.join(ROOT, "tools", "live_trace.py"), "check", self.trace], stdout=subprocess.PIPE)
+        self.assertEqual(p.returncode, 3)
+
+    def test_a_weakened_gate_is_said(self):
+        self.assertIn("gate settings: as built in", self.said)
+        with tempfile.TemporaryDirectory() as d:
+            code, said, trace, _ = self.capture(d, "--running-metric", "vllm:num_requests_running", "--no-prompt-tokens-metric", "--ignore-metric",
+                                                "x_requests_running", "--max-foreign-prompt-tokens", "1e12", "--settle", "60")
+            said = self.check(trace)[1]
+        for text in ("WEAKENED", "vllm:num_requests_running", "no check of the prompt token counter", "x_requests_running", "1e+12", "settle 60", "second look 0.1"):
+            self.assertIn(text, said)
+
+    def test_two_other_gauges_in_any_order_are_no_problem(self):
+        class Two(fake_server.H):
+            def do_GET(self):
+                real = self.wfile.write
+                self.wfile = mock.Mock(write=lambda b: real(b + b"vllm:num_requests_swapped 1\nvllm:num_requests_paused 1\n"), flush=lambda: None, closed=False)
+                super().do_GET()
+            def send_header(self, key, value):
+                super().send_header(key, str(int(value) + 57) if key == "Content-Length" else value)
+        with tempfile.TemporaryDirectory() as d:
+            code, said, trace, _ = self.capture(d, "--checks", "2", handler=Two)
+        self.assertIn("vllm:num_requests_paused is 1, vllm:num_requests_swapped is 1", said)
+        self.assertNotIn("PROBLEM", said)
+
+    def test_one_file_for_trace_and_output_is_refused(self):
+        with tempfile.TemporaryDirectory() as d:
+            for name in ("t.jsonl", os.path.join(".", "t.jsonl")):
+                code, said, trace, _ = self.capture(d, "--out", os.path.join(d, name))
+                self.assertEqual((code, os.path.exists(trace)), (2, False), said)
+
+    def test_a_row_that_contradicts_its_decision_is_noticed(self):
+        def after(ev):                                  # the check after the request found other clients, the row says ok
+            e = self.first(ev, "after")
+            ev[ev.index(e) - 1]["values"]["vllm:prompt_tokens_total"] = 1e6
+            e["reason"] = "other clients sent 998900 prompt tokens since start"
+        def deferred(ev):
+            self.first(ev, "row", status="deferred")["status"] = "ok"
+        def failed(ev):
+            self.first(ev, "answer")["error"] = "OSError"
+        for change in (after, deferred, failed):
+            with self.subTest(change.__name__):
+                code, said = self.changed(change, rechain=True)
+                self.assertEqual(code, 1)
+                self.assertRegex(said, "the row says ok, the decisions say (contaminated|deferred|error)")
 
     def test_every_check_and_every_request_is_in_the_trace_in_order(self):
         kinds = [e["event"] for e in self.events]
@@ -91,7 +140,7 @@ class Capture(unittest.TestCase):
             code, said, trace, _ = self.capture(d, "--model", "/srv/private/folder/model.gguf")
             with open(trace, encoding="utf-8") as f:
                 text = f.read()
-        self.assertEqual(code, 0, said)
+        self.assertEqual(code, 3, said)
         for private in ("127.0.0.1", "http", "example-key-123", "alfa bravo", "tok ", "/srv/private", "folder"):
             self.assertNotIn(private, text)
         self.assertIn('"model.gguf"', text)
@@ -111,7 +160,7 @@ class Capture(unittest.TestCase):
         self.assertIn("does not match the hash", said)
         self.assertIn("does not match the hash", self.changed(lambda ev: ev[:3] + ev[4:])[1])
         self.assertIn("is cut off", self.changed(lambda ev: ev[:-1])[1])
-        self.assertEqual(self.changed(lambda ev: None)[0], 0)
+        self.assertEqual(self.changed(lambda ev: None)[0], 3)
 
     def test_a_decision_that_does_not_follow_from_the_recorded_numbers_is_noticed(self):
         """With hashes that fit: the reader's copy of the gate decides again from the numbers in the trace."""
@@ -158,7 +207,7 @@ class Capture(unittest.TestCase):
             self.assertEqual(self.capture(d, "--pages", pages)[0], 2)          # it makes no folder
             os.mkdir(pages)
             code, said, trace, _ = self.capture(d, "--pages", pages)
-            self.assertEqual((code, self.check(trace, "--pages", pages)[0]), (0, 0), said)
+            self.assertEqual((code, self.check(trace, "--pages", pages)[0]), (3, 3), said)
             name = os.path.join(pages, sorted(os.listdir(pages))[0])
             with open(name, "ab") as f:
                 f.write(b"vllm:num_requests_running 1\n")
