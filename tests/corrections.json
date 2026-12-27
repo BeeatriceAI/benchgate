@@ -49,5 +49,45 @@
   "removed": "cb9a149",
   "until": "2026-12-27",
   "true": "In the table of metrics pages this stood for a page with vLLM names on which running or waiting is missing, and the row above it was the one for requests in another state, so it pointed to `vllm:num_requests_swapped is 2 (fail closed)`. The tool's reason for that page is `no running and waiting metrics of a known engine (vllm, llama.cpp) on the page; name yours with --running-metric (fail closed)`. The table is now FAIL-CLOSED.md."
+ },
+ {
+  "id": "a-human-reviews-the-release",
+  "said": "A human reviews the release before it is published.",
+  "file": "HOW-THIS-IS-MADE.md",
+  "first": "36ffa5a",
+  "from": "2026-12-04",
+  "removed": "cb9a149",
+  "until": "2026-12-27",
+  "true": "Withdrawn, because a reader cannot check it: the repository holds no record of such a review, for release 0.2.0 or for any change. What is on record is in HOW-THIS-IS-MADE.md: tests in CI, and for some pull requests a review by a second agent session."
+ },
+ {
+  "id": "prefill-cost-is-real",
+  "said": "so prefill cost is real",
+  "file": "README.md",
+  "first": "36ffa5a",
+  "from": "2026-12-04",
+  "removed": "585e713",
+  "until": "2026-12-27",
+  "true": "The prompt has a random number near its start, and a test holds that. That the measured time then holds the full prefill cost was never checked on a real server."
+ },
+ {
+  "id": "ran-in-a-private-home-lab",
+  "said": "First public packaging of code that ran in a private home lab.",
+  "file": "CHANGELOG.md",
+  "first": "36ffa5a",
+  "from": "2026-12-04",
+  "removed": "585e713",
+  "until": "2026-12-27",
+  "true": "What ran there was an earlier private script. The code in this repository was rewritten from it and has never been run against a real server. See \"The removed files of 2026-12-03\" below."
+ },
+ {
+  "id": "its-only-distinction",
+  "said": "Its only distinction is the shared-server etiquette",
+  "file": "README.md",
+  "first": "36ffa5a",
+  "from": "2026-12-04",
+  "removed": "cb9a149",
+  "until": "2026-12-27",
+  "true": "Withdrawn, with the comparison it stood in. We never ran the four tools named there, and we did not look at every other tool, so we cannot say what only benchgate does."
  }
 ]
