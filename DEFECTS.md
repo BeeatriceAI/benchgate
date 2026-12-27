@@ -51,6 +51,9 @@ Real defects of this repository, each with the commit that fixed it and the test
 | restart-without-a-counter | The same if the first page after a restart had no token counter yet. (review) | `9fa9cce` | `test_review.Review.test_a_restart_with_a_page_that_has_no_counter_yet` |
 | counter-in-steps | llama.cpp shows its token counter with six digits, so from some millions on a live page could be taken for a frozen one, and the run ended. (review) | `9fa9cce` | `test_review.Review.test_a_counter_shown_in_steps_is_not_taken_for_a_frozen_one` |
 | failed-answer-not-checked | After a failed answer the page was not checked, so on a frozen page every request went out. (review) | `9fa9cce` | `test_review.Review.test_a_failed_answer_does_not_let_a_frozen_page_pass` |
+| unwritable-output-loses-rows | An output file that cannot be written (in a folder that does not exist, for example) was noticed only at the end: every request had been sent, and the results ended in a traceback. | `7b419ee` | `test_regressions.T.test_an_output_file_that_cannot_be_written_is_refused_before_anything_is_sent` |
+| negative-pause-loses-rows | `--pause -1` was refused by Python only after the first request had been sent: a traceback, and nothing was saved. | `7b419ee` | `test_regressions.T.test_a_pause_that_cannot_be_slept_is_refused_before_anything_is_sent` |
+| ctrl-c-loses-rows | Ctrl+C during a run ended the program without saving the rows that were already measured. | `7b419ee` | `test_regressions.T.test_ctrl_c_keeps_the_rows_that_were_measured` |
 
 One more defect is not in the table, because it is a file mode and not a text: `tools/hooks/pre-push` was not marked as executable, so on Linux git ignored the hook after the `cp` in the README and pushed without a check (macOS not tried). Found on 2026-12-22 by the first test that makes a real `git push`; the three tests `test_the_hook_...` in `tests/test_commit_email_check.py` fail on Linux without the mode.
 

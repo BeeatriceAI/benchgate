@@ -1067,5 +1067,62 @@
     ]
    }
   ]
+ },
+ {
+  "id": "unwritable-output-loses-rows",
+  "fixed": "2026-12-27",
+  "commit": "7b419ee",
+  "file": "benchgate.py",
+  "what": "An output file that cannot be written (in a folder that does not exist, for example) was noticed only at the end: every request had been sent, and the results ended in a traceback.",
+  "test": "test_regressions.T.test_an_output_file_that_cannot_be_written_is_refused_before_anything_is_sent",
+  "fails_with": "No such file or directory",
+  "undo": [
+   {
+    "fixed": [
+     "        open(a.out, \"a\", encoding=\"utf-8\").close()"
+    ],
+    "before": [
+     "        pass"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "negative-pause-loses-rows",
+  "fixed": "2026-12-27",
+  "commit": "7b419ee",
+  "file": "benchgate.py",
+  "what": "`--pause -1` was refused by Python only after the first request had been sent: a traceback, and nothing was saved.",
+  "test": "test_regressions.T.test_a_pause_that_cannot_be_slept_is_refused_before_anything_is_sent",
+  "fails_with": "sleep length must be non-negative",
+  "undo": [
+   {
+    "fixed": [
+     "    if not 0 <= a.pause < math.inf:"
+    ],
+    "before": [
+     "    if False:"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "ctrl-c-loses-rows",
+  "fixed": "2026-12-27",
+  "commit": "7b419ee",
+  "file": "benchgate.py",
+  "what": "Ctrl+C during a run ended the program without saving the rows that were already measured.",
+  "test": "test_regressions.T.test_ctrl_c_keeps_the_rows_that_were_measured",
+  "fails_with": "Ctrl+C ended the program before the measured rows were saved",
+  "undo": [
+   {
+    "fixed": [
+     "        if a.partial is None:           # nothing was sent yet"
+    ],
+    "before": [
+     "        if True:"
+    ]
+   }
+  ]
  }
 ]
