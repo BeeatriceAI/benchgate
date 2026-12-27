@@ -102,16 +102,20 @@ class Blind(unittest.TestCase):
         rc, runs, s = self.bench([late, late, tr.IDLE % 90000, tr.IDLE % 90100, tr.IDLE % 99000], words=("10", "20", "30"))
         self.assertEqual([r["status"] for r in runs], ["deferred", "ok", "deferred"])
 
+    def other_state(self, name, line, *named):
+        busy = page(name, (line, "2"))
+        self.assertIn(line + " is 2", self.refused(busy, *named))
+        self.sent(busy, "--ignore-metric", line, *named)
+        rc, runs, s = self.bench([page(name), page(name), busy], "--settle", "0.2", *named)
+        self.assertEqual((rc, runs[0]["status"]), (1, "contaminated"))
+        self.assertIn(line + " is 2", runs[0]["reason"])
+
     def test_requests_in_a_state_without_a_name_of_its_own_are_seen(self):
         """vLLM up to 0.9 can swap a running request out: it is then neither running nor waiting."""
-        for name, line, named in (("vllm-0.6.0", "vllm:num_requests_swapped", ()), ("sglang-1.0.1", "sglang:num_grammar_queue_reqs", SGLANG)):
-            with self.subTest(name):
-                busy = page(name, (line, "2"))
-                self.assertIn(line + " is 2", self.refused(busy, *named))
-                self.sent(busy, "--ignore-metric", line, *named)
-                rc, runs, s = self.bench([page(name), page(name), busy], "--settle", "0.2", *named)
-                self.assertEqual((rc, runs[0]["status"]), (1, "contaminated"))
-                self.assertIn(line + " is 2", runs[0]["reason"])
+        self.other_state("vllm-0.6.0", "vllm:num_requests_swapped")
+
+    def test_requests_in_another_state_of_a_named_engine_are_seen(self):
+        self.other_state("sglang-1.0.1", "sglang:num_grammar_queue_reqs", *SGLANG)
 
     def test_two_engines_on_one_page_are_refused_until_one_is_named(self):
         named = ("--running-metric", "vllm:num_requests_running", "--waiting-metric", "vllm:num_requests_waiting",
