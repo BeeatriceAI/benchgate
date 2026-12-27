@@ -1117,10 +1117,48 @@
   "undo": [
    {
     "fixed": [
-     "        if a.partial is None:           # nothing was sent yet"
+     "        if a.partial is None:           # the run had not begun"
     ],
     "before": [
      "        if True:"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "interrupted-run-overwrites",
+  "fixed": "2026-12-27",
+  "commit": "860bfb8",
+  "file": "benchgate.py",
+  "what": "The fix above wrote the interrupted run over the file of an earlier run: the same command again, stopped early, replaced good rows by none. (review)",
+  "test": "test_regressions.T.test_ctrl_c_does_not_write_over_an_earlier_result",
+  "fails_with": "Ctrl+C wrote over the results of an earlier run",
+  "undo": [
+   {
+    "fixed": [
+     "        a.earlier = os.path.getsize(a.out) > 0"
+    ],
+    "before": [
+     "        a.earlier = False"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "interrupted-capture-looks-finished",
+  "fixed": "2026-12-27",
+  "commit": "860bfb8",
+  "file": "tools/live_trace.py",
+  "what": "After the same fix, Ctrl+C did not end `live_trace.py capture`: it waited for the second client, up to 11 minutes, and closed the trace with the hash of whatever stood in the run file. (review)",
+  "test": "test_live_trace.Capture.test_ctrl_c_ends_the_capture_and_leaves_no_finished_trace",
+  "fails_with": "an interrupted capture was recorded as finished",
+  "undo": [
+   {
+    "fixed": [
+     "    if code == 130:         # Ctrl+C: the run file may be under another name, or be the one of an earlier run"
+    ],
+    "before": [
+     "    if False:"
     ]
    }
   ]
