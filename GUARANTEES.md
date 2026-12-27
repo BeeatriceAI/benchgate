@@ -20,7 +20,7 @@ Check it yourself: `python -m unittest discover -s tests -p test_guarantees.py`.
 | ungated-is-said | A run without a metrics URL is marked `gated: false`. | `test_regressions.T.test_without_a_metrics_url_the_output_says_ungated` |
 | fresh-prompt | Every prompt has a random number of nine digits near its start, so a prefix cache cannot hold the rest of it. | `test_benchgate.T.test_prompts_defeat_cache` |
 | no-text-kept | The output file holds neither the prompt nor the answer. | `test_regressions.T.test_prompt_answer_and_key_are_not_in_the_output` |
-| no-key-kept | The key is not written or printed. In an error message it is replaced where it appears word for word. | `test_regressions.T.test_the_key_is_in_no_saved_error` |
+| no-key-kept | The key is not written or printed. In an error message it is replaced where it appears word for word, also with backslashes before its quotes, slashes or backslashes. | `test_regressions.T.test_the_key_is_in_no_saved_error` |
 | not-measured | A counter that the server did not publish is shown as `not measured`, never as 0. | `test_regressions.Cycle2.test_a_missing_counter_is_not_measured_not_zero` |
 | token-counter-needed | Nothing is sent if the prompt token counter is missing, unless the operator gives that check up. | `test_blind_spots.Blind.test_a_page_without_the_prompt_token_counter_is_refused` |
 | other-states | Nothing is sent if a gauge that benchgate does not know, but that by its name counts requests, is not 0. | `test_blind_spots.Blind.test_requests_in_a_state_without_a_name_of_its_own_are_seen` |

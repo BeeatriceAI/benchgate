@@ -444,7 +444,7 @@
   "undo": [
    {
     "fixed": [
-     "                    why = why.replace(key, \"[key]\")"
+     "                    why = key_pattern(key).sub(\"[key]\", why)"
     ],
     "before": [
      "                    pass"
@@ -493,7 +493,7 @@
    },
    {
     "fixed": [
-     "                    why = why.replace(key, \"[key]\")"
+     "                    why = key_pattern(key).sub(\"[key]\", why)"
     ],
     "before": [
      "                    pass"
