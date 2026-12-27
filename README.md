@@ -1,8 +1,5 @@
 # benchgate
 
-[![tests](https://github.com/BeeatriceAI/benchgate/actions/workflows/tests.yml/badge.svg)](https://github.com/BeeatriceAI/benchgate/actions/workflows/tests.yml)
-[![licence](https://img.shields.io/github/license/BeeatriceAI/benchgate)](LICENSE)
-
 **What it is:** a speed test for a chat server that other people may be using at the same time. It measures the time to the first token and the tokens per second after that. One Python file, standard library only.
 
 **Who it is for:** people who share one model server between testing and everyday work, for example a home lab or a small team.
@@ -17,7 +14,7 @@
 
 ## Try it in one minute
 
-You need git and Python 3.9 or newer, no GPU, and nothing to install. Get the files with `git clone https://github.com/BeeatriceAI/benchgate`, then `cd benchgate`, then:
+After `git clone https://github.com/BeeatriceAI/benchgate` and `cd benchgate`:
 
 ```console
 $ python examples/try_it.py
@@ -26,6 +23,8 @@ busy server: exit 1, deferred, 3 request(s) running or waiting
 a user arrives: ... deferral(s) and 0 benchmark request(s) while the user's request was open, next request ... s after it ended
 all three ran against the fake server in examples/: synthetic, no result about any real server
 ```
+
+Needs: git and Python 3.9 or newer. No GPU, nothing to install.
 
 It starts a fake server from the examples folder three times: idle, busy with 3 requests, and idle with a second client that plays a user. That client sends one long request after the first result. The benchmark defers while the user's request is open and sends its next request after it has ended. The fake server returns synthetic tokens, so the timings mean nothing. The test suite runs this same command and compares the output. It took about 15 seconds on our Windows machine. If your system has no `python` command, use `python3`, or `py` on Windows.
 
@@ -153,6 +152,9 @@ No numbers are claimed. There is no result from a real server, so the repository
 If you run it against a real vLLM or llama.cpp server, please tell us what happened, also if it went wrong. Use the issue form named ["Report from a real server"](https://github.com/BeeatriceAI/benchgate/issues/new?template=real-server.yml) and leave out keys, prompts and host names. We will link the reports from this section.
 
 ## Check it yourself
+
+[![tests](https://github.com/BeeatriceAI/benchgate/actions/workflows/tests.yml/badge.svg)](https://github.com/BeeatriceAI/benchgate/actions/workflows/tests.yml)
+[![licence](https://img.shields.io/github/license/BeeatriceAI/benchgate)](LICENSE)
 
 | Claim | Command |
 |---|---|
