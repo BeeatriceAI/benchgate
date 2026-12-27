@@ -19,7 +19,7 @@ class Quiet(ThreadingHTTPServer):
 
 class Server:
     """metrics(handler, server) writes the page."""
-    def __init__(self, metrics, usage):
+    def __init__(self, metrics, usage, status=200, events=None):
         self.posts = self.posts_while_user = self.gets = 0
         self.user, self.tokens = True, 1000
         o = self
@@ -37,9 +37,9 @@ class Server:
                 o.posts += 1
                 o.posts_while_user += o.user
                 o.tokens += usage["prompt_tokens"]
-                self.send_response(200)
+                self.send_response(status)
                 self.end_headers()
-                for d in ({"choices": [{"delta": {"content": "a"}}]}, {"choices": [{"delta": {"content": "b"}}]}, {"choices": [], "usage": usage}):
+                for d in events or ({"choices": [{"delta": {"content": "a"}}]}, {"choices": [{"delta": {"content": "b"}}]}, {"choices": [], "usage": usage}):
                     self.wfile.write(("data: %s\n\n" % json.dumps(d)).encode())
                 self.wfile.write(b"data: [DONE]\n\n")
 
@@ -67,8 +67,8 @@ IDLE = V % (0, "%(tokens)d")
 
 
 class Review(unittest.TestCase):
-    def bench(self, metrics, *extra, words=("10",), user=True, usage=None):
-        s = Server(metrics, usage or {"prompt_tokens": 100, "completion_tokens": 2})
+    def bench(self, metrics, *extra, words=("10",), user=True, usage=None, **kw):
+        s = Server(metrics, usage or {"prompt_tokens": 100, "completion_tokens": 2}, **kw)
         s.user = user
         self.addCleanup(s.srv.server_close)
         self.addCleanup(s.srv.shutdown)
@@ -126,6 +126,68 @@ class Review(unittest.TestCase):
         self.assertEqual(self.bench(few, user=False)[1][0]["status"], "ok")
         usage = {"prompt_tokens": 100, "completion_tokens": 2, "prompt_tokens_details": {"cached_tokens": 100}}
         self.assertEqual(self.bench(page(V % (0, 1000)), user=False, usage=usage)[1][0]["status"], "ok")
+
+    def test_a_failed_answer_does_not_let_a_frozen_page_pass(self):
+        no_end = [{"choices": [{"delta": {"content": "a"}}]}]
+        for what, kw in (("503", dict(status=503)), ("no sign of the end", dict(events=no_end))):
+            rc, runs, s = self.bench(page(V % (0, 1000)), words=("10",) * 6, **kw)
+            self.assertEqual((rc, [r["status"] for r in runs], s.posts), (1, ["error"], 1), what)
+        rc, runs, s = self.bench(page(IDLE), user=False, words=("10",) * 3, events=no_end)
+        self.assertEqual([r["status"] for r in runs], ["error"] * 3)                     # the page moves: go on
+
+    def six_digits(self, base, tokens, count=6):
+        """llama.cpp writes its counter as C++ does by default, with six digits: 2.34568e+08."""
+        return self.bench(lambda h, o: reply(h, V % (0, "%g" % (base + o.tokens - 1000))), user=False, words=("10",) * count,
+                          usage={"prompt_tokens": tokens, "completion_tokens": 2})
+
+    def test_a_counter_shown_in_steps_is_not_taken_for_a_frozen_one(self):
+        rc, runs, s = self.six_digits(234567890, 300)
+        states = [r["status"] for r in runs]
+        self.assertEqual((s.posts, set(states)), (6, {"ok", "unverified"}), states)
+        self.assertIn("in steps of 1000", next(r["reason"] for r in runs if r["status"] == "unverified"))
+        for base, tokens in ((5000123, 30), (34567890, 60), (34567890, 300)):
+            rc, runs, s = self.six_digits(base, tokens)
+            self.assertEqual((rc, s.posts, {r["status"] for r in runs} - {"ok", "unverified"}), (0, 6, set()), (base, tokens))
+
+    def test_a_frozen_counter_in_steps_ends_the_run_when_our_tokens_must_show(self):
+        rc, runs, s = self.bench(page(V % (0, "2.34568e+08")), words=("10",) * 9, usage={"prompt_tokens": 300, "completion_tokens": 2})
+        self.assertEqual((rc, [r["status"] for r in runs]), (1, ["unverified"] * 3 + ["contaminated"]))
+        rc, runs, s = self.bench(page(V % (0, 234567890)), words=("10",) * 9)            # all digits are there: no steps
+        self.assertEqual((rc, [r["status"] for r in runs]), (1, ["contaminated"]))
+
+    def test_tokens_that_can_be_a_step_of_the_counter_are_not_blamed_on_others(self):
+        rc, runs, s = self.six_digits(1234567890, 2500)
+        self.assertIn("in steps of 10000", next(r["reason"] for r in runs if r["status"] == "contaminated"))
+        self.assertNotIn("other clients sent", json.dumps(runs))
+
+    def restart(self, read, gap=False):
+        """Rows of six requests; the engine restarts before this read of the page, and from then on others send 100,000
+        tokens with each request of ours. gap: the first page after it has no counter yet."""
+        reads = posts = 0
+        def fetch(url, *a, **kw):
+            nonlocal reads
+            reads += 1
+            text = V % (0, 5000000 + 100 * posts if reads < read else 10 + 100100 * posts)
+            return (text.replace("vllm:prompt_tokens_total", "x") if gap and reads == read else text).encode()
+        def ask(*a, **kw):
+            nonlocal posts
+            posts += 1
+            return {"prompt_tokens": 100, "completion_tokens": 2, "cached_tokens": 0}
+        with tempfile.TemporaryDirectory() as d, contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()), \
+                mock.patch.object(bg, "fetch_page", fetch), mock.patch.object(bg, "one_request", ask), mock.patch.object(bg.time, "sleep"):
+            out = os.path.join(d, "o.json")
+            bg.main(["run", "--base", "http://x/v1", "--model", "m", "--metrics-url", "http://x/m", "--pause", "0", "--settle", "0",
+                     "--out", out, "--words"] + ["1"] * 6)
+            with open(out, encoding="utf-8") as f:
+                return " ".join(r["status"] for r in json.load(f)["runs"])
+
+    def test_a_restart_at_any_read_does_not_switch_the_token_check_off(self):
+        for read in range(2, 14):
+            self.assertRegex(self.restart(read), r"\A(ok ?)*((contaminated|deferred) ?)+\Z", read)
+
+    def test_a_restart_with_a_page_that_has_no_counter_yet(self):
+        for read in range(2, 14):
+            self.assertRegex(self.restart(read, gap=True), r"\A(ok ?)*((contaminated|deferred) ?)+\Z", read)
 
     def test_a_page_that_says_it_comes_from_a_cache_is_refused(self):
         self.assertIn("cache", self.held(page(IDLE, Age="86400")))
