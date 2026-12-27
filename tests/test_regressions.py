@@ -14,10 +14,12 @@ USE = {"choices": [], "usage": {"prompt_tokens": 100, "completion_tokens": 2}}
 
 
 class Server:
-    """/metrics serves pages in order (the last one repeats); a chat request streams the given events."""
+    """/metrics serves pages in order (the last one repeats); a number stands for an answer with that status code
+    and None for 500. A chat request streams the given events."""
     def __init__(self, pages, events=(TOK, TOK, USE), cut=False, promise=0, refuse=None):
         pages = list(pages)
         self.posts = 0
+        self.page_keys = []         # the Authorization header of each read of /metrics
         outer = self
 
         class H(BaseHTTPRequestHandler):
@@ -26,9 +28,10 @@ class Server:
 
             def do_GET(self):
                 page = pages.pop(0) if len(pages) > 1 else pages[0]
-                self.send_response(200 if page is not None else 500)
+                outer.page_keys.append(self.headers.get("Authorization"))
+                self.send_response(page if isinstance(page, int) else 200 if page is not None else 500)
                 self.end_headers()
-                self.wfile.write((page or "").encode())
+                self.wfile.write((page if isinstance(page, str) else "").encode())
 
             def do_POST(self):
                 outer.posts += 1
