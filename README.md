@@ -9,7 +9,7 @@
 **It has never been run against a real server.** Everything in the repository was tested on a small fake server that is part of the repository, or on metrics pages written by hand. No number here says anything about a real model or a real machine.
 
 <!-- facts: written by tools/facts.py, do not edit by hand -->
-**Facts**, counted by `tools/facts.py` and checked in CI: 159 tests; coverage floor 94%; CI on Linux (Python 3.9, 3.12, 3.14) and Windows (Python 3.12); last release 0.2.0, 2026-12-22; 52 defects listed, the fixes of 42 are not in that release; runs against a real server: 0
+**Facts**, counted by `tools/facts.py` and checked in CI: 160 tests; coverage floor 94%; CI on Linux (Python 3.9, 3.12, 3.14) and Windows (Python 3.12); last release 0.2.0, 2026-12-22; 53 defects listed, the fixes of 43 are not in that release; runs against a real server: 0
 <!-- /facts -->
 
 ## Try it in one minute
