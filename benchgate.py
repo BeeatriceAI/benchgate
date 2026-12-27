@@ -234,7 +234,7 @@ def foreign_reason(now: dict, start: dict | None, own_prompt_tokens: float, limi
         foreign = (now.get(names[2], math.nan) - start[names[2]]) - own_prompt_tokens
         if not math.isfinite(foreign):
             return "prompt token counter disappeared or is not a number"
-        step = display_step(now[names[2]])
+        step = display_step(now.get(names[2], math.nan))
         if foreign > limit and step > limit:
             return "%d prompt tokens since start are not known to be ours; the page shows the counter in steps of %g" % (foreign, step)
         if foreign > limit and uncounted:
@@ -257,6 +257,12 @@ def counter_fell(now: dict | None, last: dict | None, named: Named = BUILT_IN) -
     """True if the prompt token counter is lower than at the last reading: the engine was restarted."""
     names = engine_of(now, named) if now else None
     return bool(names and last and now.get(names[2], math.nan) < last.get(names[2], math.nan))
+
+
+def counter_moved(now: dict, seen: dict | None, named: Named = BUILT_IN) -> bool:
+    """True if the prompt token counter is not where it was on the page `seen`."""
+    names = engine_of(now, named)
+    return not (seen and names) or now.get(names[2]) != seen.get(names[2])
 
 
 def counter_is_new(now: dict | None, start: dict, named: Named = BUILT_IN) -> bool:
@@ -285,7 +291,7 @@ def after_reason(sample, start: dict | None, last: dict | None, own_prompt_token
             if not still:
                 break
             if time.perf_counter() >= deadline:
-                step = display_step(now[names[2]])
+                step = display_step(now.get(names[2], math.nan))
                 if unmoved == math.inf:
                     return NOT_LIVE + ", which failed: it cannot be told whether the page is live"
                 if unmoved > step:
@@ -490,8 +496,7 @@ def cmd_run(a) -> int:
                     log("second_look", row=len(out["runs"]), reason=why, first=first, start=start, own=own, uncounted=uncounted)
                     if not why:         # else it can be the first page after a restart, which the next row has to notice
                         last = now
-                        token = engine_of(now, named)[2]
-                        if seen is None or seen.get(token) != now.get(token):
+                        if counter_moved(now, seen, named):
                             unmoved, seen = 0.0, now
                 if why:
                     row.update(status="deferred", reason=why)
