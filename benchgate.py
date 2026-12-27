@@ -1,5 +1,5 @@
-"""benchgate: single-stream latency/decode benchmark for an OpenAI-compatible
-chat endpoint that REFUSES to run while real users are on the server.
+"""benchgate: single-stream latency/decode speed benchmark for an OpenAI-compatible endpoint;
+sends nothing if the server's metrics page shows other requests or cannot be read.
 
 Standard library only. Subcommands:
   run      send one request at a time (streaming), after a busy-gate check
