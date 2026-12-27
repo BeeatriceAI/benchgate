@@ -217,7 +217,10 @@ def _count(v):
     return v if type(v) in (int, float) and 0 <= v < 1e15 else None
 
 
-def one_request(base: str, model: str, prompt: str, max_tokens: int, key: str | None, timeout: float = 600.0) -> dict:
+def one_request(base: str, model: str, prompt: str, max_tokens: int, key: str | None, timeout: float = 600.0,
+                times: dict | None = None) -> dict:
+    """times: receives the clock readings sent, first (token) and end, also of a request that fails."""
+    times = {} if times is None else times
     body = json.dumps({"model": model, "messages": [{"role": "user", "content": prompt}],
                        "max_tokens": max_tokens, "temperature": 0, "stream": True,
                        "stream_options": {"include_usage": True}}).encode()
@@ -225,7 +228,7 @@ def one_request(base: str, model: str, prompt: str, max_tokens: int, key: str | 
     if key:
         headers["Authorization"] = "Bearer " + key
     req = urllib.request.Request(base.rstrip("/") + "/chat/completions", body, headers)
-    t0 = time.perf_counter()
+    t0 = times["sent"] = time.perf_counter()
     first = None
     chunks = 0
     usage: dict = {}
@@ -255,9 +258,9 @@ def one_request(base: str, model: str, prompt: str, max_tokens: int, key: str | 
             ch = _obj(choice.get("delta"))
             if ch.get("content") or ch.get("reasoning_content") or ch.get("reasoning"):
                 if first is None:
-                    first = time.perf_counter()
+                    first = times["first"] = time.perf_counter()
                 chunks += 1
-    t1 = time.perf_counter()
+    t1 = times["end"] = time.perf_counter()
     if first is None:
         raise ValueError("the stream ended without any content")
     if not ended:
@@ -321,6 +324,8 @@ def cmd_run(a) -> int:
         print("the access key may hold only printable ASCII characters (no line break inside it)", file=sys.stderr)
         return 2
 
+    a.key = key                                 # for the second client of tools/live_trace.py
+    log = a.log or (lambda event, **fields: None)
     refusal = ""        # why the last read of the metrics page gave nothing, if the server said so
 
     def sample():
@@ -333,10 +338,22 @@ def cmd_run(a) -> int:
             hint = {401: ", the page wants a key: --key-for-metrics", 403: ", the page wants a key: --key-for-metrics",
                     501: ", llama.cpp needs --metrics at its start"}.get(e.code, "")
             refusal = ": HTTP %d%s" % (e.code, hint)
+            log("metrics", page=None, refusal=refusal)
             return None
         except NET_ERRORS:
+            log("metrics", page=None, refusal=refusal)
             return None
-        return parse_metrics(page.decode("utf-8", "replace"))
+        now = parse_metrics(page.decode("utf-8", "replace"))
+        log("metrics", page=now, refusal=refusal, raw=page)
+        return now
+
+    def close_row(row):
+        nonlocal stopped
+        out["runs"].append(row)
+        log("row", row=len(out["runs"]) - 1, status=row["status"])
+        stopped = bool(a.on_row and a.on_row(row))
+        if not stopped:
+            time.sleep(a.pause)
 
     start = sample() if a.metrics_url else None
     out = {"benchgate_version": __version__, "utc_start": dt.datetime.now(dt.timezone.utc).isoformat(),
@@ -346,8 +363,11 @@ def cmd_run(a) -> int:
                                 "prompt_tokens": {None: "built-in", "": "not checked"}.get(named.prompt_tokens, named.prompt_tokens)}
     own, uncounted = 0.0, 0
     last = start
+    stopped = False
     for words in a.words:
         for rep in range(a.repeat):
+            if stopped:
+                break
             row = {"target_words": words, "rep": rep + 1, "utc": dt.datetime.now(dt.timezone.utc).isoformat()}
             if a.metrics_url:
                 now = sample()
@@ -355,20 +375,24 @@ def cmd_run(a) -> int:
                     start, own, uncounted = now, 0.0, 0      # first readable page, or first page after an engine restart
                 last = now or last
                 why = busy_reason(now, start, own, a.max_foreign_prompt_tokens, uncounted, named)
+                why = why and why + refusal
+                log("gate", row=len(out["runs"]), reason=why, start=start, own=own, uncounted=uncounted)
                 if why:
-                    why += refusal
                     row.update(status="deferred", reason=why)
-                    out["runs"].append(row)
                     print("deferred (%d words): %s" % (words, why), file=sys.stderr)
-                    time.sleep(a.pause)
+                    close_row(row)
                     continue
+            log("send", row=len(out["runs"]))
+            times: dict = {}
             try:
-                row.update(one_request(a.base, a.model, make_prompt(words), a.max_tokens, key))
+                row.update(one_request(a.base, a.model, make_prompt(words), a.max_tokens, key, times=times))
+                log("answer", row=len(out["runs"]), times=times)
                 row["status"] = "ok"
                 own += row["prompt_tokens"] or 0
                 uncounted += row["prompt_tokens"] is None
                 if a.metrics_url:
                     why = after_reason(sample, start, last, own, a.max_foreign_prompt_tokens, a.settle, uncounted, named)
+                    log("after", row=len(out["runs"]), reason=why, start=start, last=last, own=own, uncounted=uncounted)
                     if why:
                         row.update(status="contaminated", reason=why)
                         print("contaminated (%d words): %s" % (words, why), file=sys.stderr)
@@ -380,9 +404,9 @@ def cmd_run(a) -> int:
                     why = why.replace(key, "[key]")
                 row.update(status="error", reason=why[:200])
                 uncounted += 1
-            out["runs"].append(row)
-            time.sleep(a.pause)
-    with open(a.out, "w", encoding="utf-8") as f:
+                log("answer", row=len(out["runs"]), times=times, error=type(e).__name__)
+            close_row(row)
+    with open(a.out, "w", encoding="utf-8", newline="\n") as f:
         json.dump(out, f, indent=1)
     ok = sum(1 for r in out["runs"] if r["status"] == "ok")
     n = lambda s: sum(r["status"] == s for r in out["runs"])
@@ -472,7 +496,7 @@ def cmd_counters(a) -> int:
     return 0
 
 
-def main(argv=None) -> int:
+def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog="benchgate", description=__doc__.split("\n\n")[0])
     ap.add_argument("--version", action="version", version="benchgate " + __version__)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -497,7 +521,7 @@ def main(argv=None) -> int:
                    help="seconds our own request may still be listed as running after it ended (default 3)")
     r.add_argument("--key-file", help="file holding a bearer token (or set BENCHGATE_KEY)")
     r.add_argument("--out", required=True)
-    r.set_defaults(fn=cmd_run)
+    r.set_defaults(fn=cmd_run, log=None, on_row=None)       # two hooks for tools/live_trace.py
     s = sub.add_parser("summarize", help="print CSV rows for run JSON files")
     s.add_argument("files", nargs="+")
     s.set_defaults(fn=cmd_summarize)
@@ -506,6 +530,11 @@ def main(argv=None) -> int:
     c.add_argument("--out")
     c.add_argument("--report")
     c.set_defaults(fn=cmd_counters)
+    return ap
+
+
+def main(argv=None) -> int:
+    ap = build_parser()
     ns = ap.parse_args(argv)
     if ns.cmd == "counters" and not (ns.report or (ns.metrics_url and ns.out)):
         ap.error("counters needs --report FILE, or --metrics-url and --out")
