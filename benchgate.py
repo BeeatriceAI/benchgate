@@ -1,5 +1,5 @@
-"""benchgate: single-stream latency/decode benchmark for an OpenAI-compatible
-chat endpoint that REFUSES to run while real users are on the server.
+"""benchgate: single-stream latency/decode speed benchmark for an OpenAI-compatible endpoint;
+sends nothing if the server's metrics page shows other requests or cannot be read.
 
 Standard library only. Subcommands:
   run      send one request at a time (streaming), after a busy-gate check
@@ -18,8 +18,8 @@ restart), the row is "contaminated". If the counter did not grow at all after ou
 own request, the page is not a live one, and the run ends. Deferred and contaminated rows are
 recorded, never silently dropped, and are not counted as results.
 
-Method notes: each prompt starts with a random nonce so prefix caching cannot
-hide prefill cost; TTFT is request start to first streamed content or reasoning
+Method notes: each prompt starts with a random nonce, so that a prefix cache
+should not hide prefill cost (not checked on a real server); TTFT is request start to first streamed content or reasoning
 delta (so it includes gateway, queue and prefill); decode tokens/s is
 (completion_tokens - 1) / (end - first token). One sample per cell unless you
 pass --repeat. A single sample is not a distribution.

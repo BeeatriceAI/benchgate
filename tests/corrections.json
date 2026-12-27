@@ -1,0 +1,93 @@
+[
+ {
+  "id": "refuses-while-users-are-on",
+  "said": "refuses to run while real users are on the server",
+  "file": "README.md",
+  "first": "36ffa5a",
+  "from": "2026-12-04",
+  "removed": "201afc1",
+  "until": "2026-12-22",
+  "true": "The tool cannot see users. It goes by the server's metrics page, and sends nothing while that page shows other requests or cannot be read. Until 2026-12-22 a page without vLLM's metric names was read as idle; the README said so from 2026-12-16. More pages that only looked idle were found and fixed until 2026-12-27 (DEFECTS.md). A user whom the page does not show is still not seen; the README lists these cases."
+ },
+ {
+  "id": "refuses-in-the-help-text",
+  "said": "REFUSES to run while real users are on the server",
+  "file": "benchgate.py",
+  "first": "36ffa5a",
+  "from": "2026-12-04",
+  "removed": "da9be6c",
+  "until": "2026-12-27",
+  "true": "As in the row above. This was the first line of `--help`. Release 0.2.0 still prints it."
+ },
+ {
+  "id": "defers-in-the-package-description",
+  "said": "defers while real users are active",
+  "file": "pyproject.toml",
+  "first": "9d33fe7",
+  "from": "2026-12-22",
+  "removed": "da9be6c",
+  "until": "2026-12-27",
+  "true": "As in the first row. The description now says that nothing is sent if the server's metrics page shows other requests or is unreadable."
+ },
+ {
+  "id": "key-never-printed",
+  "said": "never printed",
+  "file": "README.md",
+  "first": "36ffa5a",
+  "from": "2026-12-04",
+  "removed": "d2abd8e",
+  "until": "2026-12-23",
+  "true": "Until 2026-12-23 the access key could be written into the output file as part of an error text, when a server repeated it or when `BENCHGATE_KEY` ended in a line break, and Python could print it in a warning (DEFECTS.md: key-in-error-text, key-in-other-errors, key-in-a-warning). Release 0.2.0 still does this. An encoded, shortened or altered copy of the key in an error text is still not removed."
+ },
+ {
+  "id": "wrong-reason-in-the-table",
+  "said": "same reason as above",
+  "file": "README.md",
+  "text": "passes over it` | no |\n| vLLM names, but running or waiting is missing | same reason as above | no |",
+  "first": "9ad1ad4",
+  "from": "2026-12-27",
+  "removed": "cb9a149",
+  "until": "2026-12-27",
+  "true": "In the table of metrics pages this stood for a page with vLLM names on which running or waiting is missing, and the row above it was the one for requests in another state, so it pointed to `vllm:num_requests_swapped is 2 (fail closed)`. The tool's reason for that page is `no running and waiting metrics of a known engine (vllm, llama.cpp) on the page; name yours with --running-metric (fail closed)`. The table is now FAIL-CLOSED.md."
+ },
+ {
+  "id": "a-human-reviews-the-release",
+  "said": "A human reviews the release before it is published.",
+  "file": "HOW-THIS-IS-MADE.md",
+  "first": "36ffa5a",
+  "from": "2026-12-04",
+  "removed": "cb9a149",
+  "until": "2026-12-27",
+  "true": "Withdrawn, because a reader cannot check it: the repository holds no record of such a review, for release 0.2.0 or for any change. What is on record is in HOW-THIS-IS-MADE.md: tests in CI, and for some pull requests a review by a second agent session."
+ },
+ {
+  "id": "prefill-cost-is-real",
+  "said": "so prefill cost is real",
+  "file": "README.md",
+  "first": "36ffa5a",
+  "from": "2026-12-04",
+  "removed": "585e713",
+  "until": "2026-12-27",
+  "true": "The prompt has a random number near its start, and a test holds that. That the measured time then holds the full prefill cost was never checked on a real server."
+ },
+ {
+  "id": "ran-in-a-private-home-lab",
+  "said": "First public packaging of code that ran in a private home lab.",
+  "file": "CHANGELOG.md",
+  "first": "36ffa5a",
+  "from": "2026-12-04",
+  "removed": "585e713",
+  "until": "2026-12-27",
+  "true": "What ran there was an earlier private script. The code in this repository was rewritten from it and has never been run against a real server. See \"The removed files of 2026-12-03\" below."
+ },
+ {
+  "id": "its-only-distinction",
+  "said": "Its only distinction is the shared-server etiquette",
+  "file": "README.md",
+  "first": "36ffa5a",
+  "from": "2026-12-04",
+  "removed": "cb9a149",
+  "until": "2026-12-27",
+  "true": "Withdrawn, with the comparison it stood in. We never ran the four tools named there, and we did not look at every other tool, so we cannot say what only benchgate does."
+ }
+]

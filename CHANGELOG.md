@@ -2,6 +2,11 @@
 
 ## Unreleased (0.3.0.dev0)
 Not run against a live llama.cpp or vLLM server: tested on synthetic pages.
+- Changed: the first line of `--help` and the package description no longer say that the tool refuses to run, or defers, while real users are on the server. It goes by the server's metrics page. CORRECTIONS.md lists this and the other statements that were wrong.
+- Changed: `examples/try_it.py` has a third case, a second client that arrives during the run, and says in its last line that all of it is synthetic. It now takes about 15 seconds.
+- Added: `tools/facts.py` counts the facts line of the README from the repository; a test compares the two. DEFECTS.md gives the first release that has each fix, compared with the tags by a test.
+- Added: CORRECTIONS.md, FAIL-CLOSED.md (the table of metrics pages, with the tests for each row) and METRICS.md (metric names and page rules), the last two moved out of the README. DEFECTS.md gives the day of each fix.
+- Removed: `data/` (raw files of an earlier private script, run on a real server on 2026-12-03; not benchgate output, see CORRECTIONS.md), `results/FIXTURE-idle-run.*` (a fake-server run saved by version 0.1.0) and `tools/check_readme_numbers.py`. They stay in the git history and in the tag v0.2.0.
 - Fixed: an output file that cannot be written (in a folder that does not exist, for example) is refused with exit code 2 before anything is sent. Before, every request was sent and the results ended in a traceback. `run` now opens `--out` for appending at its start, so during a first run a file of that name exists and is empty.
 - Fixed: a `--pause` below 0, or one that is not a number, is refused with exit code 2. Before, one request was sent, and then the run ended in a traceback.
 - Fixed: Ctrl+C saves the rows that are closed, with `"interrupted": true` in the file, and the exit code is 130. The row in work is lost. Before, nothing was saved. If `--out` already holds an earlier run, that file is not touched: the closed rows go to `run.interrupted-1.json`, or the next free number, and with no closed row nothing is written. A run that comes to its end still replaces the file.
@@ -18,7 +23,7 @@ Not run against a live llama.cpp or vLLM server: tested on synthetic pages.
 - Fixed: a token counter that appears on the page only after the first check is now used from then on.
 - Changed: after a deferral `run` waits `--pause` seconds, as after a request. Before, all repeats were used up at once on a busy server; a deferred run now takes longer.
 - Changed: the reason for an unreadable page gives the HTTP code, and the one for unknown names ends in `; name yours with --running-metric (fail closed)`. Scripts that compare the text must change.
-- Added: `--running-metric`, `--waiting-metric` and `--prompt-tokens-metric` for engines that are not built in, with the names for SGLang and TGI in the README, and `--key-for-metrics` for a llama.cpp server with an API key.
+- Added: `--running-metric`, `--waiting-metric` and `--prompt-tokens-metric` for engines that are not built in, with the names for SGLang and TGI in METRICS.md, and `--key-for-metrics` for a llama.cpp server with an API key.
 - Added: `tools/live_trace.py`, which records a run while a second client uses the server, and checks such a record offline. A trace of the fake server gives exit code 3, not 0. Tried on the fake server only.
 - Changed: the fake server counts its open requests, and gives a longer answer if more than 256 tokens are asked for.
 - Added: line and branch coverage in CI, with a floor.
@@ -41,7 +46,7 @@ Not run against a live llama.cpp or vLLM server: tested on synthetic pages.
 - Changed: for a tag with a disallowed address, `commit_email_check` says to make the tag again. Before, it said to rewrite commits.
 - Added: two limits of the commit e-mail check are now written down (`mergetag`, `--force`).
 - Tests: the test for a cut connection did not cut one; it does now.
-- Fixed: on Linux the pre-push hook never ran after the `cp` in the README, because the file was not marked as executable; git ignored it and pushed. If you installed it before, copy it again.
+- Fixed: on Linux the pre-push hook never ran after the `cp` in CONTRIBUTING.md (then in the README), because the file was not marked as executable; git ignored it and pushed. If you installed it before, copy it again.
 - Changed: the hook refuses the push when it finds no Python. Before, it said so and let the push through. `git push --no-verify` skips the hook.
 - Fixed: a key file that starts with a byte order mark works now. The message for a key that is refused says what is allowed: printable ASCII characters only.
 - Fixed: the pre-push hook refused every push if `python3` was only a placeholder that prints a hint, as Windows can have. It now takes the first of `python3` and `python` that really runs Python code. Copy the hook again to get this.
@@ -62,5 +67,5 @@ Not run against a live llama.cpp or vLLM server: tested on synthetic pages.
 - Timings now use a monotonic clock.
 
 ## 0.1.0 - 2026-12-18 (never tagged)
-- First public packaging of code that ran in a private home lab. Rewritten to remove internal paths, names and dependencies; tests added.
+- First public version. An earlier private script was rewritten without internal paths, names and dependencies; tests added. The script was run on a real server on 2026-12-03, this code never was. (Text corrected on 2026-12-27, see CORRECTIONS.md.)
 - README: Results section states plainly that there is no real-server result yet; labelled fixture run saved under results/ (synthetic server, format sample only); tools/check_readme_numbers.py checks quoted fixture numbers against the saved files.

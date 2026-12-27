@@ -2,6 +2,7 @@
  {
   "id": "unknown-metrics-look-idle",
   "fixed": "2026-12-22",
+  "release": "0.2.0",
   "commit": "9d33fe7",
   "file": "benchgate.py",
   "what": "A metrics page without the running or waiting numbers looked idle, so a request was sent to a server that could be busy.",
@@ -23,6 +24,7 @@
  {
   "id": "nan-looks-idle",
   "fixed": "2026-12-22",
+  "release": "0.2.0",
   "commit": "9d33fe7",
   "file": "benchgate.py",
   "what": "`NaN` as the number of running requests looked idle.",
@@ -44,6 +46,7 @@
  {
   "id": "skipped-metric-lines",
   "fixed": "2026-12-22",
+  "release": "0.2.0",
   "commit": "9d33fe7",
   "file": "benchgate.py",
   "what": "A metric line with a timestamp, or with `}` inside a label value, was skipped, so its running requests were not seen.",
@@ -64,6 +67,7 @@
  {
   "id": "no-token-check-after-failed-read",
   "fixed": "2026-12-22",
+  "release": "0.2.0",
   "commit": "9d33fe7",
   "file": "benchgate.py",
   "what": "If the first metrics read failed, the check for other clients' tokens was off for the whole run.",
@@ -83,6 +87,7 @@
  {
   "id": "empty-answer-saved-as-ok",
   "fixed": "2026-12-22",
+  "release": "0.2.0",
   "commit": "9d33fe7",
   "file": "benchgate.py",
   "what": "An error event in the stream, or a stream without content, was saved as `ok`.",
@@ -140,6 +145,7 @@
  {
   "id": "cut-connection-loses-rows",
   "fixed": "2026-12-22",
+  "release": "0.2.0",
   "commit": "9d33fe7",
   "file": "benchgate.py",
   "what": "A connection cut inside a chunk of the response stopped the program, and the rows already measured were lost.",
@@ -159,6 +165,7 @@
  {
   "id": "null-delta-loses-rows",
   "fixed": "2026-12-22",
+  "release": "0.2.0",
   "commit": "9d33fe7",
   "file": "benchgate.py",
   "what": "An event with `\"delta\": null` stopped the program in the same way.",
@@ -178,6 +185,7 @@
  {
   "id": "busy-after-request-not-seen",
   "fixed": "2026-12-22",
+  "release": "0.2.0",
   "commit": "201afc1",
   "file": "benchgate.py",
   "what": "The first version of the check after a request looked only at token counts, not at requests still running or waiting.",
@@ -200,6 +208,7 @@
  {
   "id": "restart-switches-check-off",
   "fixed": "2026-12-22",
+  "release": "0.2.0",
   "commit": "201afc1",
   "file": "benchgate.py",
   "what": "After an engine restart the token counter was lower than the start value, so other clients' tokens were no longer noticed.",
@@ -229,6 +238,7 @@
  {
   "id": "lost-token-counter",
   "fixed": "2026-12-22",
+  "release": "0.2.0",
   "commit": "201afc1",
   "file": "benchgate.py",
   "what": "A token counter that disappeared, or became `NaN`, during a request counted as clean.",
@@ -250,6 +260,7 @@
  {
   "id": "counters-store-nothing",
   "fixed": "2026-12-22",
+  "release": null,
   "commit": "5661856",
   "file": "benchgate.py",
   "what": "`counters` on a page without a known counter stored an empty row and exited 0.",
@@ -271,6 +282,7 @@
  {
   "id": "counters-miss-llama-cpp",
   "fixed": "2026-12-22",
+  "release": null,
   "commit": "5661856",
   "file": "benchgate.py",
   "what": "`counters` did not read the llama.cpp token counters, although the busy gate already knew that engine.",
@@ -308,6 +320,7 @@
  {
   "id": "missing-shown-as-zero",
   "fixed": "2026-12-22",
+  "release": null,
   "commit": "5661856",
   "file": "benchgate.py",
   "what": "`counters --report` printed 0 for a value that the server had not published.",
@@ -330,6 +343,7 @@
  {
   "id": "early-end-saved-as-ok",
   "fixed": "2026-12-22",
+  "release": null,
   "commit": "bac012f",
   "file": "benchgate.py",
   "what": "An answer that was cut off between two events was saved as `ok`. Found while writing the test for cut-connection-loses-rows.",
@@ -351,6 +365,7 @@
  {
   "id": "odd-event-loses-rows",
   "fixed": "2026-12-22",
+  "release": null,
   "commit": "e072021",
   "file": "benchgate.py",
   "what": "An event such as `data: null` or `\"choices\": [null]` stopped the program, and the rows already measured were lost. Same kind as null-delta-loses-rows, which had been fixed for one shape only.",
@@ -379,6 +394,7 @@
  {
   "id": "own-tokens-blamed-on-others",
   "fixed": "2026-12-22",
+  "release": null,
   "commit": "fce647c",
   "file": "benchgate.py",
   "what": "After a request that failed, our own prompt tokens were reported as sent by other clients.",
@@ -398,6 +414,7 @@
  {
   "id": "guard-skips-pull-requests",
   "fixed": "2026-12-22",
+  "release": null,
   "commit": "c428f2f",
   "file": "tools/commit_email_check.py",
   "what": "The commit e-mail check in CI passed a pull request without looking at its commits: there is no local branch there, and only branches and tags were checked.",
@@ -418,6 +435,7 @@
  {
   "id": "key-in-error-text",
   "fixed": "2026-12-23",
+  "release": null,
   "commit": "1782732",
   "file": "benchgate.py",
   "what": "If a server repeated the access key in an error event, the key was saved in the output file.",
@@ -437,6 +455,7 @@
  {
   "id": "hook-skips-without-python",
   "fixed": "2026-12-23",
+  "release": null,
   "commit": "1782732",
   "file": "tools/hooks/pre-push",
   "what": "The pre-push hook let a push through without any check when it found no Python.",
@@ -456,6 +475,7 @@
  {
   "id": "key-in-other-errors",
   "fixed": "2026-12-23",
+  "release": null,
   "commit": "d2abd8e",
   "file": "benchgate.py",
   "what": "The first fix for key-in-error-text covered only error events: the key was still saved if it ended in a line break or if a server put it in the status line. (review)",
@@ -484,6 +504,7 @@
  {
   "id": "key-in-a-warning",
   "fixed": "2026-12-23",
+  "release": null,
   "commit": "18baf65",
   "file": "benchgate.py",
   "what": "A refused request was left open. With warnings switched on, newer Python versions then print it with the server's text, which can hold the key.",
@@ -503,6 +524,7 @@
  {
   "id": "hook-takes-a-placeholder",
   "fixed": "2026-12-23",
+  "release": null,
   "commit": "323cdbc",
   "file": "tools/hooks/pre-push",
   "what": "If `python3` was only a placeholder that prints a hint, as Windows can have, the hook used it and refused every push, although `python` worked.",
@@ -524,6 +546,7 @@
  {
   "id": "hook-trusts-exit-code-0",
   "fixed": "2026-12-23",
+  "release": null,
   "commit": "9c93cf5",
   "file": "tools/hooks/pre-push",
   "what": "The fix for hook-takes-a-placeholder took any program that ended with exit code 0 for Python, so a placeholder like that let the push through unchecked. (review)",
@@ -543,6 +566,7 @@
  {
   "id": "hook-bad-object",
   "fixed": "2026-12-23",
+  "release": null,
   "commit": "323cdbc",
   "file": "tools/commit_email_check.py",
   "what": "If somebody else had pushed first, the hook stopped with `bad object` instead of git's own advice to fetch.",
@@ -563,6 +587,7 @@
  {
   "id": "hook-skips-the-tagger",
   "fixed": "2026-12-23",
+  "release": null,
   "commit": "323cdbc",
   "file": "tools/commit_email_check.py",
   "what": "The hook let an annotated tag through whose tagger address is not a noreply address; only the check in CI looked at taggers.",
@@ -583,6 +608,7 @@
  {
   "id": "key-file-byte-order-mark",
   "fixed": "2026-12-23",
+  "release": null,
   "commit": "9999211",
   "file": "benchgate.py",
   "what": "A key file that starts with a byte order mark, as some Windows editors write it, was refused with a message about a line break.",
@@ -603,6 +629,7 @@
  {
   "id": "key-file-utf-16",
   "fixed": "2026-12-23",
+  "release": null,
   "commit": "841fc09",
   "file": "benchgate.py",
   "what": "A key file saved as UTF-16 or UTF-32 ended in a Python traceback instead of a message.",
@@ -625,6 +652,7 @@
  {
   "id": "empty-option-runs-ungated",
   "fixed": "2026-12-23",
+  "release": null,
   "commit": "19b3763",
   "file": "benchgate.py",
   "what": "An empty `--metrics-url` (a shell variable that was not set) ran the benchmark with the gate off.",
@@ -645,6 +673,7 @@
  {
   "id": "key-file-cannot-be-opened",
   "fixed": "2026-12-23",
+  "release": null,
   "commit": "19b3763",
   "file": "benchgate.py",
   "what": "A key file that is missing or cannot be opened ended in a Python traceback.",
@@ -665,6 +694,7 @@
  {
   "id": "cut-off-snapshot-line",
   "fixed": "2026-12-23",
+  "release": null,
   "commit": "47fb6ad",
   "file": "benchgate.py",
   "what": "One cut-off line in a counters snapshot file ended the report in a traceback.",
@@ -685,6 +715,7 @@
  {
   "id": "no-token-counter-not-said",
   "fixed": "2026-12-27",
+  "release": null,
   "commit": "f370412",
   "file": "benchgate.py",
   "what": "A page without the prompt token counter (renamed, for example) switched off the check for other clients' tokens, and nothing said so.",
@@ -705,6 +736,7 @@
  {
   "id": "late-token-counter",
   "fixed": "2026-12-27",
+  "release": null,
   "commit": "f370412",
   "file": "benchgate.py",
   "what": "If the token counter appeared on the page only after the first check, it was not checked for the rest of the run.",
@@ -725,6 +757,7 @@
  {
   "id": "swapped-requests-not-seen",
   "fixed": "2026-12-27",
+  "release": null,
   "commit": "f370412",
   "file": "benchgate.py",
   "what": "Requests in another state than running or waiting (`vllm:num_requests_swapped` up to vLLM 0.9.0) were not seen.",
@@ -747,6 +780,7 @@
  {
   "id": "second-engine-not-seen",
   "fixed": "2026-12-27",
+  "release": null,
   "commit": "f370412",
   "file": "benchgate.py",
   "what": "With the metrics of two engines on one page only the first was read, so a busy second one looked idle.",
@@ -767,6 +801,7 @@
  {
   "id": "unreadable-label-set",
   "fixed": "2026-12-27",
+  "release": null,
   "commit": "f370412",
   "file": "benchgate.py",
   "what": "A line for one label set that could not be read was skipped, so its running requests were missing from the sum.",
@@ -801,6 +836,7 @@
  {
   "id": "negative-label-set",
   "fixed": "2026-12-27",
+  "release": null,
   "commit": "f370412",
   "file": "benchgate.py",
   "what": "A label set with a negative value cancelled the running requests of another one.",
@@ -821,6 +857,7 @@
  {
   "id": "deferral-without-a-pause",
   "fixed": "2026-12-27",
+  "release": null,
   "commit": "f370412",
   "file": "benchgate.py",
   "what": "After a deferral the next check followed at once: on a busy server all repeats were used up in an instant.",
@@ -842,6 +879,7 @@
  {
   "id": "lagging-gauge",
   "fixed": "2026-12-27",
+  "release": null,
   "commit": "d3357b0",
   "file": "benchgate.py",
   "what": "A gauge that lags behind the work was read once: a user who had just started was not seen. (review)",
@@ -864,6 +902,7 @@
  {
   "id": "frozen-page",
   "fixed": "2026-12-27",
+  "release": null,
   "commit": "d3357b0",
   "file": "benchgate.py",
   "what": "A page that never changes, from a cache for example, was trusted for the whole run. (review)",
@@ -883,6 +922,7 @@
  {
   "id": "page-without-end",
   "fixed": "2026-12-27",
+  "release": null,
   "commit": "d3357b0",
   "file": "benchgate.py",
   "what": "A page that came in small pieces was read for as long as it lasted. (review)",
@@ -910,6 +950,7 @@
  {
   "id": "cut-page",
   "fixed": "2026-12-27",
+  "release": null,
   "commit": "d3357b0",
   "file": "benchgate.py",
   "what": "A page that was cut off, with code 206 or without a length, was read as if it were whole. (review)",
@@ -938,6 +979,7 @@
  {
   "id": "old-sample",
   "fixed": "2026-12-27",
+  "release": null,
   "commit": "d3357b0",
   "file": "benchgate.py",
   "what": "The timestamp of a sample was not looked at, so numbers hours old counted as now. (review)",
@@ -958,6 +1000,7 @@
  {
   "id": "other-names",
   "fixed": "2026-12-27",
+  "release": null,
   "commit": "d3357b0",
   "file": "benchgate.py",
   "what": "Names in capital letters or with other words (`ongoing`, `tgi_queue_size`) were not taken for requests. (review)",
@@ -978,6 +1021,7 @@
  {
   "id": "restart-in-the-second-look",
   "fixed": "2026-12-27",
+  "release": null,
   "commit": "9fa9cce",
   "file": "benchgate.py",
   "what": "If the engine restarted between the two looks, other clients' tokens were not noticed for the rest of the run. (review)",
@@ -1006,6 +1050,7 @@
  {
   "id": "restart-without-a-counter",
   "fixed": "2026-12-27",
+  "release": null,
   "commit": "9fa9cce",
   "file": "benchgate.py",
   "what": "The same if the first page after a restart had no token counter yet. (review)",
@@ -1033,6 +1078,7 @@
  {
   "id": "counter-in-steps",
   "fixed": "2026-12-27",
+  "release": null,
   "commit": "9fa9cce",
   "file": "benchgate.py",
   "what": "llama.cpp shows its token counter with six digits, so from some millions on a live page could be taken for a frozen one, and the run ended. (review)",
@@ -1052,6 +1098,7 @@
  {
   "id": "failed-answer-not-checked",
   "fixed": "2026-12-27",
+  "release": null,
   "commit": "9fa9cce",
   "file": "benchgate.py",
   "what": "After a failed answer the page was not checked, so on a frozen page every request went out. (review)",
@@ -1071,6 +1118,7 @@
  {
   "id": "unwritable-output-loses-rows",
   "fixed": "2026-12-27",
+  "release": null,
   "commit": "7b419ee",
   "file": "benchgate.py",
   "what": "An output file that cannot be written (in a folder that does not exist, for example) was noticed only at the end: every request had been sent, and the results ended in a traceback.",
@@ -1091,6 +1139,7 @@
  {
   "id": "negative-pause-loses-rows",
   "fixed": "2026-12-27",
+  "release": null,
   "commit": "7b419ee",
   "file": "benchgate.py",
   "what": "`--pause -1` was refused by Python only after the first request had been sent: a traceback, and nothing was saved.",
@@ -1110,6 +1159,7 @@
  {
   "id": "ctrl-c-loses-rows",
   "fixed": "2026-12-27",
+  "release": null,
   "commit": "7b419ee",
   "file": "benchgate.py",
   "what": "Ctrl+C during a run ended the program without saving the rows that were already measured.",
@@ -1129,6 +1179,7 @@
  {
   "id": "interrupted-run-overwrites",
   "fixed": "2026-12-27",
+  "release": null,
   "commit": "860bfb8",
   "file": "benchgate.py",
   "what": "The fix above wrote the interrupted run over the file of an earlier run: the same command again, stopped early, replaced good rows by none. (review)",
@@ -1148,6 +1199,7 @@
  {
   "id": "interrupted-capture-looks-finished",
   "fixed": "2026-12-27",
+  "release": null,
   "commit": "860bfb8",
   "file": "tools/live_trace.py",
   "what": "After the same fix, Ctrl+C did not end `live_trace.py capture`: it waited for the second client, up to 11 minutes, and closed the trace with the hash of whatever stood in the run file. (review)",
