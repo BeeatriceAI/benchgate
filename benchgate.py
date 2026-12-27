@@ -406,17 +406,30 @@ def named_metrics(a):
 
 
 def cmd_run(a) -> int:
-    """`run`. Ctrl+C does not cost the rows that are closed: they are saved, and the exit code is 130."""
-    a.partial = None
+    """`run`. Ctrl+C costs neither the rows that are closed nor the file of an earlier run; the exit code is then 130."""
+    a.partial, a.earlier = None, False
     try:
         return _run(a)
     except KeyboardInterrupt:
-        if a.partial is None:           # nothing was sent yet
+        if a.partial is None:           # the run had not begun
             raise
         a.partial["interrupted"] = True
-        print("interrupted: the row in work is lost, the rows before it are saved", file=sys.stderr)
-        save(a, a.partial)
+        rows = len(a.partial["runs"])
+        print("interrupted: the row in work is lost, %s" % ("%d closed row(s) saved" % rows if rows else "no row was closed"), file=sys.stderr)
+        if a.earlier:                   # only a run that came to its end may replace what is there
+            print("%s is unchanged" % a.out, file=sys.stderr)
+        if rows or not a.earlier:
+            save(a, a.partial, unused_name(a.out) if a.earlier else a.out)
         return 130
+
+
+def unused_name(path: str) -> str:
+    """run.json -> run.interrupted-1.json, or the next number that is free."""
+    stem, ending = os.path.splitext(path)
+    n = 1
+    while os.path.exists("%s.interrupted-%d%s" % (stem, n, ending)):
+        n += 1
+    return "%s.interrupted-%d%s" % (stem, n, ending)
 
 
 def _run(a) -> int:
@@ -450,6 +463,7 @@ def _run(a) -> int:
 
     try:                                        # found out only at the end, every request was sent for nothing
         open(a.out, "a", encoding="utf-8").close()
+        a.earlier = os.path.getsize(a.out) > 0
     except OSError as e:
         print("cannot write the output file: %s" % e.strerror, file=sys.stderr)
         return 2
@@ -555,17 +569,18 @@ def _run(a) -> int:
                     row.update(status="unverified" if why.startswith(UNVERIFIED) else "contaminated", reason=why)
                     print("%s (%d words): %s" % (row["status"], words, why), file=sys.stderr)
             close_row(row)
-    return save(a, out)
+    a.earlier = False       # the run is complete: from here on the file is its own
+    return save(a, out, a.out)
 
 
-def save(a, out: dict) -> int:
+def save(a, out: dict, path: str) -> int:
     """Write the output file, print the summary line, and return the exit code of the run."""
-    with open(a.out, "w", encoding="utf-8", newline="\n") as f:
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
         json.dump(out, f, indent=1)
     ok = sum(1 for r in out["runs"] if r["status"] == "ok")
     n = lambda s: sum(r["status"] == s for r in out["runs"])
     more = ", %d unverified" % n("unverified") if n("unverified") else ""
-    print("%d ok, %d deferred, %d contaminated, %d error%s -> %s" % (ok, n("deferred"), n("contaminated"), n("error"), more, a.out))
+    print("%d ok, %d deferred, %d contaminated, %d error%s -> %s" % (ok, n("deferred"), n("contaminated"), n("error"), more, path))
     if "ended_early" in out:
         print("the run was ended: %s" % out["ended_early"], file=sys.stderr)
         return 1

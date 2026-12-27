@@ -149,6 +149,10 @@ def capture(argv: list) -> int:
     code = ns.fn(ns)
     if code == 2:
         return 2
+    if code == 130:         # Ctrl+C: the run file may be under another name, or be the one of an earlier run
+        trace.file.close()
+        print("interrupted: the trace is not finished, so it shows nothing", file=sys.stderr)
+        return 130
     if user.thread:
         user.thread.join(660)
     with open(ns.out, "rb") as f:
