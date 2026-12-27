@@ -79,9 +79,9 @@ class Review(unittest.TestCase):
             with open(out, encoding="utf-8") as f:
                 return rc, json.load(f)["runs"], s
 
-    def held(self, metrics, *extra):
+    def held(self, metrics, *extra, what=None):
         rc, runs, s = self.bench(metrics, *extra)
-        self.assertEqual((rc, runs[0]["status"], s.posts_while_user), (1, "deferred", 0))
+        self.assertEqual((rc, runs[0]["status"], s.posts_while_user), (1, "deferred", 0), what)
         return runs[0]["reason"]
 
     def test_an_idle_server_is_measured(self):
@@ -134,14 +134,13 @@ class Review(unittest.TestCase):
 
     def test_only_code_200_is_read(self):
         for code in (206, 203):
-            with self.subTest(code):
-                self.assertIn("HTTP %d" % code, self.held(page(IDLE, code=code)))
+            self.assertIn("HTTP %d" % code, self.held(page(IDLE, code=code), what=code))
 
     def test_a_page_that_was_cut_short_is_refused(self):
         cut = V.replace("prompt", "x_prompt") % (0, 5) + "vllm:prompt_tokens_total 5\n"
         for name, kw in (("shorter than its length", dict(length=5000)), ("no length given", dict(length=None))):
-            with self.subTest(name):
-                self.held(page(cut, **kw))
+            self.held(page(cut, **kw), what=name)
+        self.held(page("%x\r\n%s\r\n" % (len(cut), cut), length=None, **{"Transfer-Encoding": "chunked"}), what="no last chunk")
         self.held(page(cut + "# the rest, with the busy engine, was cut he"))
 
     def test_a_page_that_never_ends_is_given_up(self):
@@ -157,20 +156,19 @@ class Review(unittest.TestCase):
                 h.wfile.write(b"H")
                 time.sleep(0.05)
         for drip in (body, header):
-            with self.subTest(drip.__name__), mock.patch.object(bg, "PAGE_SECONDS", 0.4):
+            with mock.patch.object(bg, "PAGE_SECONDS", 0.4, create=True):
                 begin = time.perf_counter()
                 self.held(drip)
                 self.assertLess(time.perf_counter() - begin, 2)
 
     def test_a_page_that_is_too_large_is_refused(self):
-        with mock.patch.object(bg, "PAGE_BYTES", 1000):
+        with mock.patch.object(bg, "PAGE_BYTES", 1000, create=True):
             self.held(page(IDLE + "# x\n" * 1000))
 
     def test_an_old_sample_does_not_count(self):
         for age in (21600, 120, -21600):
             stamp = " %d\n" % ((time.time() - age) * 1000)
-            with self.subTest(age):
-                self.held(page(IDLE.replace("\n", stamp)))
+            self.held(page(IDLE.replace("\n", stamp)), what=age)
         fresh = lambda h, o: reply(h, (V % (0, o.tokens)).replace("\n", " %d\n" % (time.time() * 1000)))
         self.assertEqual(self.bench(fresh, user=False)[1][0]["status"], "ok")
 
@@ -181,8 +179,7 @@ class Review(unittest.TestCase):
                      "engine_running_request_count 2", "tgi_batch_current_size 2", "tgi_queue_size 5", "x_num_running_sequences 2",
                      "x_num_requests_executing 2", "x_num_requests_preempted 2", "x_scheduled_requests 2", "x_slots_busy 2",
                      "dynamo_frontend_inflight_requests 2", '{"vllm:num_requests_running",engine="1"} 3', '{"x.requests.running"} 3'):
-            with self.subTest(line):
-                self.held(page(IDLE + line + "\n"))
+            self.held(page(IDLE + line + "\n"), what=line)
 
     def test_sums_averages_and_settings_are_no_sign_of_a_user(self):
         lines = ("vllm:request_queue_time_seconds_bucket{le=\"1\"} 4", "vllm:request_queue_time_seconds_count 4", "vllm:request_queue_time_seconds_sum 1",

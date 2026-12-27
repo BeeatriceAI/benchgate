@@ -10,10 +10,12 @@ The gate (see `busy_reason`) reads the engine's /metrics page before every
 request and defers the request when requests are running or waiting, when
 other clients' prompt tokens grew during the run, or when the metrics page
 cannot be read, lacks a number the gate needs, or shows requests under a name
-the gate does not know (fail closed; the operator can name the metrics).
+the gate does not know (fail closed; the operator can name the metrics). It
+looks a second time after a moment, because a gauge can lag behind the work.
 It reads the page again after each request: if requests are still running or
 waiting, if other clients' tokens grew, or if the token counter fell (engine
-restart), the row is "contaminated". Deferred and contaminated rows are
+restart), the row is "contaminated". If the counter did not grow at all after our
+own request, the page is not a live one, and the run ends. Deferred and contaminated rows are
 recorded, never silently dropped, and are not counted as results.
 
 Method notes: each prompt starts with a random nonce so prefix caching cannot
@@ -34,6 +36,7 @@ import math
 import os
 import re
 import sys
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -53,9 +56,12 @@ ENGINES = {"vllm": (RUNNING, WAITING, PROMPT_TOK),
 # built-in one or "" for no check, ignored are gauges to pass over.
 Named = collections.namedtuple("Named", "running waiting prompt_tokens ignored", defaults=((), (), None, ()))
 BUILT_IN = Named()
-# A name like num_requests_swapped speaks of requests that are there now. Sums over time, settings and labels do not.
-_IN_FLIGHT = re.compile(r"(?=.*req)(?=.*(?:running|waiting|queue|swapped|paused|pending|processing|deferred|active|in_?flight|in_?progress))")
-_NOT_NOW = re.compile(r"(?:^|[:_])max_|_(?:total|count|sum|bucket|created|info)$")
+# A name like num_requests_swapped speaks of requests that are there now. Sums over time, averages, settings and labels do not.
+_IN_FLIGHT = re.compile(r"(?=.*(?:req|sequence|slot))(?=.*(?:running|waiting|queue|swapped|paused|pending|processing|deferred|active|ongoing"
+                        r"|executing|scheduled|preempted|busy|in_?flight|in_?progress))|.*queue_(?:size|len|length|depth)$|tgi_batch_current_size$", re.I)
+_NOT_NOW = re.compile(r"(?:^|[:_])max_|_(?:total|count|sum|bucket|created|info|per_decode)$", re.I)
+PAGE_SECONDS, PAGE_BYTES, SAMPLE_AGE = 5.0, 16 << 20, 60.0      # limits for one read of the metrics page
+NOT_LIVE = "the prompt token counter did not grow after our own request"
 NET_ERRORS = (OSError, ValueError, http.client.HTTPException)
 GEN_TOK = "vllm:generation_tokens_total"
 # what `counters` reads: the vLLM name, then the llama.cpp name where that server has one
@@ -66,34 +72,81 @@ COUNTERS = {"gen": (GEN_TOK, "llamacpp:tokens_predicted_total"),
             "ttft_count": ("vllm:time_to_first_token_seconds_count",)}
 COUNTER_KEYS = [k for names in COUNTERS.values() for k in names]
 # name, optional {labels} (a quoted value may hold any character), value, optional timestamp
-_LINE = re.compile(r'^([a-zA-Z_:][a-zA-Z0-9_:]*)(\{(?:[^"}]|"(?:[^"\\]|\\.)*")*\})?\s+(\S+)(?:\s+-?\d+)?$')
+_LINE = re.compile(r'^([a-zA-Z_:][a-zA-Z0-9_:]*)(\{(?:[^"}]|"(?:[^"\\]|\\.)*")*\})?\s+(\S+)(?:\s+(-?\d+))?$')
 _NAME = re.compile(r"[a-zA-Z_:][a-zA-Z0-9_:]*")
+_QUOTED = re.compile(r'\{\s*"([^"]*)"')      # the newer way to write a name; it is seen, but its value is not read
 
 
-def parse_metrics(text: str) -> dict:
+def parse_metrics(text: str, at: float | None = None) -> dict:
     """Sum every label set of each metric name in a Prometheus text page. A line that starts with a name but
-    cannot be read, or whose value is below 0, makes the sum NaN: left out, it could hide a busy label set."""
+    cannot be read, whose value is below 0, or whose own timestamp is not of the last minute before `at` (now),
+    makes the sum NaN: left out, it could hide a busy label set."""
     out: dict = {}
+    at = time.time() if at is None else at
     for line in text.splitlines():
         if line.startswith("#"):
             continue
-        name = _NAME.match(line.strip())
+        quoted = _QUOTED.match(line.strip())
+        name = quoted or _NAME.match(line.strip())
         if name:
-            m = _LINE.match(line.strip())
+            m = None if quoted else _LINE.match(line.strip())
             try:
                 value = float(m.group(3)) if m else math.nan
             except ValueError:
                 value = math.nan
-            out[name.group()] = out.get(name.group(), 0.0) + (value if value >= 0 else math.nan)
+            old = m and m.group(4) and abs(at - int(m.group(4)) / 1000) > SAMPLE_AGE
+            key = quoted.group(1) if quoted else name.group()
+            out[key] = out.get(key, 0.0) + (value if value >= 0 and not old else math.nan)
     return out
 
 
-def fetch_page(url: str, timeout: float = 10.0, key: str | None = None) -> bytes:
-    req = urllib.request.Request(url)
+class NotWhole(ValueError):
+    """The metrics page came, but not in a way that can be trusted."""
+
+
+def fetch_page(url: str, key: str | None = None) -> bytes:
+    """The whole page, read within PAGE_SECONDS. A server that sends a little all the time would never run into
+    a socket timeout, so the reading is done in a thread that is left behind when the time is up."""
+    got: list = []
+
+    def work():
+        try:
+            got.append(_read_page(url, key, time.perf_counter() + PAGE_SECONDS))
+        except Exception as e:          # handed to the caller below
+            got.append(e)
+
+    t = threading.Thread(target=work, daemon=True)
+    t.start()
+    t.join(PAGE_SECONDS)
+    result = got[0] if got else NotWhole("not complete after %g s" % PAGE_SECONDS)
+    if isinstance(result, Exception):
+        raise result
+    return result
+
+
+def _read_page(url: str, key: str | None, deadline: float) -> bytes:
+    req = urllib.request.Request(url, headers={"Cache-Control": "no-cache"})
     if key:
         req.add_unredirected_header("Authorization", "Bearer " + key)       # a redirect does not get the key
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        return r.read()
+    with urllib.request.urlopen(req, timeout=PAGE_SECONDS) as r:
+        if r.status != 200:
+            raise NotWhole("HTTP %d" % r.status)
+        if r.headers.get("Age", "0").strip() != "0":
+            raise NotWhole("it comes from a cache")
+        length, chunked = r.headers.get("Content-Length"), "chunked" in (r.headers.get("Transfer-Encoding") or "").lower()
+        if length is None and not chunked:
+            raise NotWhole("the answer does not say how long it is, so a cut one would not be noticed")
+        data = b""
+        while time.perf_counter() < deadline:
+            part = r.read1(65536)
+            data += part
+            if len(data) > PAGE_BYTES:
+                raise NotWhole("larger than %d bytes" % PAGE_BYTES)
+            if not part:
+                if not chunked and len(data) != int(length) or data and not data.endswith(b"\n"):
+                    raise NotWhole("it was cut short")
+                return data
+    raise NotWhole("not complete after %g s" % PAGE_SECONDS)
 
 
 def fetch_metrics(url: str) -> dict:
@@ -144,8 +197,30 @@ def no_engine(page: dict, named: Named) -> str:
 
 def unknown_requests(page: dict, names: tuple, named: Named) -> str:
     """The metrics that by their name count requests which are there now, are not 0, and are none of those we read."""
-    return ", ".join("%s is %g" % (n, v) for n, v in page.items() if v != 0 and _IN_FLIGHT.search(n) and not _NOT_NOW.search(n)
+    def now(n):         # a histogram has a _sum beside its _count; without one, a _count can be a number of now
+        return not _NOT_NOW.search(n) or n.endswith("_count") and n[:-6] + "_sum" not in page
+    return ", ".join("%s is %g" % (n, page[n]) for n in sorted(page) if page[n] != 0 and _IN_FLIGHT.match(n) and now(n)
                      and n not in names[0] + names[1] + named.ignored)
+
+
+def between_looks(now: dict | None, first: dict, start: dict | None, own: float, limit: float, uncounted: int,
+                  named: Named = BUILT_IN) -> str | None:
+    """busy_reason for the second look: nobody may have had prompt tokens counted since the first one either."""
+    why = busy_reason(now, start, own, limit, uncounted, named)
+    if why:
+        return why
+    token = engine_of(now, named)[2]
+    if token and now[token] != first.get(token):
+        return "the prompt token counter went from %g to %g between the two looks" % (first.get(token, math.nan), now[token])
+    return None
+
+
+def look_again(sample, seconds: float, *args) -> tuple:
+    """(why not to send, the page) after a wait. Engines such as vLLM set their gauges after a step of work, so that
+    a request in its first step does not show at once."""
+    time.sleep(seconds)
+    now = sample()
+    return between_looks(now, *args), now
 
 
 def foreign_reason(now: dict, start: dict | None, own_prompt_tokens: float, limit: float,
@@ -180,9 +255,10 @@ def counter_is_new(now: dict | None, start: dict, named: Named = BUILT_IN) -> bo
 
 
 def after_reason(sample, start: dict | None, last: dict | None, own_prompt_tokens: float, limit: float, settle_s: float,
-                 uncounted: int = 0, named: Named = BUILT_IN) -> str | None:
+                 uncounted: int = 0, named: Named = BUILT_IN, must_grow: bool = False) -> str | None:
     """Why the request that just ended was not alone on the server, else None. Our own request may
-    still be listed for a moment, so ONE active request is given settle_s seconds to disappear."""
+    still be listed for a moment, so ONE active request is given settle_s seconds to disappear.
+    must_grow: our request had prompt tokens to count, so that the counter of a live page has to move."""
     deadline = time.perf_counter() + settle_s
     while True:
         now = sample()
@@ -191,9 +267,13 @@ def after_reason(sample, start: dict | None, last: dict | None, own_prompt_token
             return "metrics unreadable after the request"
         running, waiting = (sum(now[n] for n in group) for group in names[:2])
         odd = unknown_requests(now, names, named)
+        still = must_grow and names[2] and last and now.get(names[2]) == last.get(names[2])
         if running == 0 and waiting == 0 and not odd:
-            break
-        if not (running <= 1 and waiting == 0) or time.perf_counter() >= deadline:
+            if not still:
+                break
+            if time.perf_counter() >= deadline:
+                return NOT_LIVE + ": the page is old, or not the one of this server"
+        elif not (running <= 1 and waiting == 0) or time.perf_counter() >= deadline:
             return "%g request(s) running and %g waiting after the request" % (running, waiting) + (odd and "; " + odd)
         time.sleep(0.1)
     if counter_fell(now, last, named):
@@ -269,6 +349,7 @@ def one_request(base: str, model: str, prompt: str, max_tokens: int, key: str | 
     res = {"ttft_s": round(first - t0, 3), "e2e_s": round(t1 - t0, 3),
            "prompt_tokens": _count(usage.get("prompt_tokens")), "completion_tokens": ctoks,
            "stream_content_chunks": chunks}
+    res["cached_tokens"] = _count(_obj(usage.get("prompt_tokens_details")).get("cached_tokens")) or 0
     if ctoks and ctoks > 1 and t1 > first:
         res["decode_tokens_per_s"] = round((ctoks - 1) / (t1 - first), 2)
     return res
@@ -289,6 +370,8 @@ def named_metrics(a):
             if flag in ("--running-metric", "--waiting-metric") and _NOT_NOW.search(name):
                 return "%s: %s is a sum over time or a setting by its name; it cannot show that the server is idle now" % (flag, name)
     running, waiting, ignored = (tuple(x or ()) for x in (a.running_metric, a.waiting_metric, a.ignore_metric))
+    if not 0 <= a.second_look < math.inf:
+        return "--second-look must be 0 or more seconds"
     if waiting and not running:
         return "--waiting-metric needs --running-metric"
     if running and a.prompt_tokens_metric is None and not a.no_prompt_tokens_metric:
@@ -340,24 +423,29 @@ def cmd_run(a) -> int:
             refusal = ": HTTP %d%s" % (e.code, hint)
             log("metrics", page=None, refusal=refusal)
             return None
-        except NET_ERRORS:
+        except NET_ERRORS as e:
+            refusal = ": %s" % e if isinstance(e, NotWhole) else ""
             log("metrics", page=None, refusal=refusal)
             return None
-        now = parse_metrics(page.decode("utf-8", "replace"))
-        log("metrics", page=now, refusal=refusal, raw=page)
+        at = time.time()
+        now = parse_metrics(page.decode("utf-8", "replace"), at)
+        log("metrics", page=now, refusal=refusal, raw=page, at=at)
         return now
 
     def close_row(row):
         nonlocal stopped
         out["runs"].append(row)
         log("row", row=len(out["runs"]) - 1, status=row["status"])
-        stopped = bool(a.on_row and a.on_row(row))
+        if row["status"] == "contaminated" and row["reason"].startswith(NOT_LIVE):
+            out["ended_early"] = row["reason"]
+        stopped = bool(a.on_row and a.on_row(row)) or "ended_early" in out
         if not stopped:
             time.sleep(a.pause)
 
     start = sample() if a.metrics_url else None
     out = {"benchgate_version": __version__, "utc_start": dt.datetime.now(dt.timezone.utc).isoformat(),
-           "model": a.model, "gated": bool(a.metrics_url), "max_tokens": a.max_tokens, "runs": []}
+           "model": a.model, "gated": bool(a.metrics_url), "max_tokens": a.max_tokens,
+           "max_foreign_prompt_tokens": a.max_foreign_prompt_tokens, "second_look_s": a.second_look, "runs": []}
     if named != BUILT_IN:
         out["named_metrics"] = {"running": list(named.running), "waiting": list(named.waiting), "ignored": list(named.ignored),
                                 "prompt_tokens": {None: "built-in", "": "not checked"}.get(named.prompt_tokens, named.prompt_tokens)}
@@ -377,6 +465,12 @@ def cmd_run(a) -> int:
                 why = busy_reason(now, start, own, a.max_foreign_prompt_tokens, uncounted, named)
                 why = why and why + refusal
                 log("gate", row=len(out["runs"]), reason=why, start=start, own=own, uncounted=uncounted)
+                if not why:
+                    first = now
+                    why, now = look_again(sample, a.second_look, first, start, own, a.max_foreign_prompt_tokens, uncounted, named)
+                    why = why and why + refusal
+                    log("second_look", row=len(out["runs"]), reason=why, first=first, start=start, own=own, uncounted=uncounted)
+                    last = now or last
                 if why:
                     row.update(status="deferred", reason=why)
                     print("deferred (%d words): %s" % (words, why), file=sys.stderr)
@@ -391,8 +485,9 @@ def cmd_run(a) -> int:
                 own += row["prompt_tokens"] or 0
                 uncounted += row["prompt_tokens"] is None
                 if a.metrics_url:
-                    why = after_reason(sample, start, last, own, a.max_foreign_prompt_tokens, a.settle, uncounted, named)
-                    log("after", row=len(out["runs"]), reason=why, start=start, last=last, own=own, uncounted=uncounted)
+                    must_grow = row["prompt_tokens"] is None or row["prompt_tokens"] > row["cached_tokens"]
+                    why = after_reason(sample, start, last, own, a.max_foreign_prompt_tokens, a.settle, uncounted, named, must_grow)
+                    log("after", row=len(out["runs"]), reason=why, start=start, last=last, own=own, uncounted=uncounted, must_grow=must_grow)
                     if why:
                         row.update(status="contaminated", reason=why)
                         print("contaminated (%d words): %s" % (words, why), file=sys.stderr)
@@ -411,6 +506,9 @@ def cmd_run(a) -> int:
     ok = sum(1 for r in out["runs"] if r["status"] == "ok")
     n = lambda s: sum(r["status"] == s for r in out["runs"])
     print("%d ok, %d deferred, %d contaminated, %d error -> %s" % (ok, n("deferred"), n("contaminated"), n("error"), a.out))
+    if "ended_early" in out:
+        print("the run was ended: the gate cannot work with this metrics page", file=sys.stderr)
+        return 1
     return 0 if ok else 1
 
 
@@ -517,6 +615,8 @@ def build_parser() -> argparse.ArgumentParser:
     r.add_argument("--repeat", type=int, default=1)
     r.add_argument("--pause", type=float, default=2.0, help="seconds after each request or deferral")
     r.add_argument("--max-foreign-prompt-tokens", type=float, default=1500.0)
+    r.add_argument("--second-look", type=float, default=1.0, metavar="SECONDS",
+                   help="wait before the metrics page is read a second time, just before each request (default 1)")
     r.add_argument("--settle", type=float, default=3.0,
                    help="seconds our own request may still be listed as running after it ended (default 3)")
     r.add_argument("--key-file", help="file holding a bearer token (or set BENCHGATE_KEY)")

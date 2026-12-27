@@ -9,6 +9,8 @@ user, sends one long request over a connection of its own; the benchmark should 
 when it has ended. Every option that is not listed by `capture --help` goes to `benchgate run`. The server gets chat
 requests and reads of the metrics page, nothing else. If it is in use by others, neither client sends anything.
 
+Exit codes: 0 deferral and resume are shown, 3 the same but the trace is synthetic, 1 not shown or a problem, 2 refused.
+
 The trace is one JSON object per line, times in seconds on one clock. `prev` is the SHA-256 of the line before, so a
 line that was changed, added or taken out later is noticed. Somebody who writes the whole file again can make the
 hashes fit: they show no more than that the file is still the one whose last hash was published.
@@ -59,7 +61,7 @@ class Trace:
             self.write(event, fields)
 
     def write(self, event: str, fields: dict) -> None:
-        for name in ("start", "last"):
+        for name in ("start", "last", "first"):
             if fields.get(name) is not None:            # of these pages the gate uses the token counter only
                 names = bg.engine_of(fields[name], self.named)
                 fields[name] = {k: v for k, v in gate_values(fields[name], self.named).items() if names and k == names[2]}
@@ -135,10 +137,13 @@ def capture(argv: list) -> int:
     if a.pages is not None and not os.path.isdir(a.pages):
         print("--pages: there is no such folder", file=sys.stderr)
         return 2
+    if os.path.normcase(os.path.realpath(a.trace)) == os.path.normcase(os.path.realpath(ns.out)):
+        print("--trace and --out are the same file", file=sys.stderr)
+        return 2
     model = re.split(r"[\\/]", ns.model)[-1] if re.match(r"[\\/~.]|[A-Za-z]:", ns.model) else ns.model      # a path is private
     trace = Trace(a.trace, named, a.pages, server=a.server, model=model, benchgate_version=bg.__version__, code_sha256=code_hashes(),
                   utc=bg.dt.datetime.now(bg.dt.timezone.utc).isoformat(), limit=ns.max_foreign_prompt_tokens,
-                  settle=ns.settle, pause=ns.pause, max_tokens=ns.max_tokens, words=ns.words)
+                  settle=ns.settle, second_look=ns.second_look, pause=ns.pause, max_tokens=ns.max_tokens, words=ns.words)
     user = User(ns, trace, a.user_max_tokens)
     ns.log, ns.on_row = trace.add, user.on_row
     code = ns.fn(ns)
@@ -182,17 +187,17 @@ def compare_pages(events: list, folder: str) -> list:
         if e["event"] == "metrics" and e["readable"]:
             with open(os.path.join(folder, re.sub("[^0-9a-f]", "", e["page_sha256"]) + ".txt"), "rb") as f:
                 raw = f.read()
-            page = bg.parse_metrics(raw.decode("utf-8", "replace"))
+            page = bg.parse_metrics(raw.decode("utf-8", "replace"), e["at"])
             if hashlib.sha256(raw).hexdigest() != e["page_sha256"] or gate_values(page, recorded_names(events)) != e["values"]:
                 problems.append("line %d: the saved page does not say what the trace says" % n)
     return problems
 
 
 def decide_again(events: list) -> list:
-    """Give the recorded numbers to this copy of the gate: every decision must come out as recorded, and
-    every request of the benchmark must follow a check that let it through."""
+    """Give the recorded numbers to this copy of the gate: every decision must come out as recorded, every
+    request of the benchmark must follow two looks that let it through, and every row must say what was decided."""
     named = recorded_names(events)
-    limit, problems, page, refusal, free = events[0]["limit"], [], None, "", None
+    limit, problems, page, first, refusal, free, status = events[0]["limit"], [], None, None, "", None, None
     for n, e in enumerate(events, 1):
         if e["event"] == "metrics":
             page = {k: math.nan if v is None else v for k, v in e["values"].items()} if e["readable"] else None
@@ -202,14 +207,23 @@ def decide_again(events: list) -> list:
         elif e["event"] == "gate":
             why = bg.busy_reason(page, e["start"], e["own"], limit, e["uncounted"], named)
             why = why and why + refusal
-            free = e["row"] if why is None else None
+            first, free, status = page, None, "deferred" if why else None
+        elif e["event"] == "second_look":
+            why = bg.between_looks(page, first or {}, e["start"], e["own"], limit, e["uncounted"], named)
+            why = why and why + refusal
+            free, status = (None, "deferred") if why or status else (e["row"], None)
         elif e["event"] == "after":
-            why = bg.after_reason(lambda: page, e["start"], e["last"], e["own"], limit, 0, e["uncounted"], named)
+            why = bg.after_reason(lambda: page, e["start"], e["last"], e["own"], limit, 0, e["uncounted"], named, e["must_grow"])
+            status = "contaminated" if why else status
         elif e["event"] == "send":
             if e["row"] != free:
                 problems.append("line %d: a request without a gate that let it through" % n)
-            free = None
-        if e["event"] in ("gate", "after") and why != e["reason"]:
+            free, status = None, "ok"
+        elif e["event"] == "answer":
+            status = "error" if "error" in e else status
+        elif e["event"] == "row" and e["status"] != status:
+            problems.append("line %d: the row says %s, the decisions say %s" % (n, e["status"], status))
+        if e["event"] in ("gate", "second_look", "after") and why != e["reason"]:
             problems.append("line %d: from the recorded numbers the gate decides otherwise: %s" % (n, why))
     return problems
 
@@ -222,10 +236,10 @@ def demonstration(events: list) -> tuple:
     user = answers[0]
     sent, end = user["times"].get("sent", user["t"]), user["times"]["end"]
     sends = {e["row"]: e["t"] for e in events if e["event"] == "send"}
-    ok = [e["row"] for e in events if e["event"] == "row" and e["status"] == "ok"]
+    ok = [e["row"] for e in events if e["event"] == "row" and e["status"] == "ok" and e["row"] in sends]
     before = [r for r in ok if sends[r] < sent]
     after = [sends[r] for r in ok if sends[r] > end]
-    deferred = [e["t"] for e in events if e["event"] == "gate" and BUSY in (e["reason"] or "") and sent <= e["t"] <= end]
+    deferred = [e["t"] for e in events if e["event"] in ("gate", "second_look") and BUSY in (e["reason"] or "") and sent <= e["t"] <= end]
     during = [t for t in sends.values() if sent <= t <= end]
     lines = ["second client: sent at %.2f s, ended at %.2f s (%s)" % (sent, end, user["status"]),
              "while it was open: %d deferral(s), %d benchmark request(s) sent" % (len(deferred), len(during))]
@@ -238,6 +252,24 @@ def demonstration(events: list) -> tuple:
         (not before, "no result before it"), (not deferred, "no deferral while it was open"),
         (during, "%d benchmark request(s) were sent while it was open" % len(during)), (not after, "no result after it")) if bad]
     return lines, missing
+
+
+def settings(start: dict) -> str:
+    """What the operator changed about the gate, as text."""
+    named, usual, changed = start["named"], bg.build_parser().parse_args(["run", "--base", "", "--model", "", "--out", ""]), []
+    if named["running"]:
+        changed.append("running and waiting metrics named by the operator (%s)" % ", ".join(named["running"] + named["waiting"]))
+    if named["prompt_tokens"] is not None:
+        changed.append("prompt token counter named by the operator (%s)" % named["prompt_tokens"] if named["prompt_tokens"] else "no check of the prompt token counter")
+    if named["ignored"]:
+        changed.append("passed over: %s" % ", ".join(named["ignored"]))
+    if start["limit"] > usual.max_foreign_prompt_tokens:
+        changed.append("other clients may send %g prompt tokens unnoticed, not %g" % (start["limit"], usual.max_foreign_prompt_tokens))
+    if start["second_look"] < usual.second_look:
+        changed.append("second look %g s after the first, not %g" % (start["second_look"], usual.second_look))
+    if start["settle"] > usual.settle:
+        changed.append("settle %g s, not %g" % (start["settle"], usual.settle))
+    return "gate settings: " + ("WEAKENED or changed: " + "; ".join(changed) if changed else "as built in")
 
 
 def check(path: str, run: str | None = None, pages: str | None = None) -> int:
@@ -256,6 +288,7 @@ def check(path: str, run: str | None = None, pages: str | None = None) -> int:
         print("server, as the operator described it: %s; model %s; %s" % (start["server"], start["model"], start["utc"]))
         same = start["code_sha256"] == code_hashes()
         print("benchgate %s, %s" % (start["benchgate_version"], "same code as this copy" if same else "OTHER CODE than this copy"))
+        print(settings(start))
         synthetic = any(FAKE in e["values"] for e in events if e["event"] == "metrics")
     except OSError as e:
         print("cannot read the file: %s" % e.strerror)
@@ -273,7 +306,7 @@ def check(path: str, run: str | None = None, pages: str | None = None) -> int:
         print("The mark of examples/fake_server.py is not in it. This check cannot prove that the server was real.")
     shown = not (problems or missing)
     print("DEFERRAL AND RESUME: %s" % ("shown" if shown else "NOT SHOWN" + (": " + "; ".join(missing) if missing else "")))
-    return 0 if shown else 1
+    return (3 if synthetic else 0) if shown else 1
 
 
 def main(argv=None) -> int:

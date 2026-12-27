@@ -81,7 +81,9 @@ class Capture(unittest.TestCase):
         self.assertEqual(p.returncode, 3)
 
     def test_a_weakened_gate_is_said(self):
-        self.assertIn("gate settings: as built in", self.said)
+        self.assertIn("gate settings: WEAKENED or changed: second look 0.1 s after the first, not 1\n", self.said)
+        start = json.loads(json.dumps(self.events[0]))
+        self.assertEqual(lt.settings(dict(start, second_look=1.0)), "gate settings: as built in")
         with tempfile.TemporaryDirectory() as d:
             code, said, trace, _ = self.capture(d, "--running-metric", "vllm:num_requests_running", "--no-prompt-tokens-metric", "--ignore-metric",
                                                 "x_requests_running", "--max-foreign-prompt-tokens", "1e12", "--settle", "60")
@@ -90,13 +92,14 @@ class Capture(unittest.TestCase):
             self.assertIn(text, said)
 
     def test_two_other_gauges_in_any_order_are_no_problem(self):
+        more = b"vllm:num_requests_swapped 1\nvllm:num_requests_paused 1\n"
         class Two(fake_server.H):
             def do_GET(self):
                 real = self.wfile.write
-                self.wfile = mock.Mock(write=lambda b: real(b + b"vllm:num_requests_swapped 1\nvllm:num_requests_paused 1\n"), flush=lambda: None, closed=False)
+                self.wfile = mock.Mock(write=lambda b: real(b + more), flush=lambda: None, closed=False)
                 super().do_GET()
             def send_header(self, key, value):
-                super().send_header(key, str(int(value) + 57) if key == "Content-Length" else value)
+                super().send_header(key, str(int(value) + len(more)) if key == "Content-Length" else value)
         with tempfile.TemporaryDirectory() as d:
             code, said, trace, _ = self.capture(d, "--checks", "2", handler=Two)
         self.assertIn("vllm:num_requests_paused is 1, vllm:num_requests_swapped is 1", said)
