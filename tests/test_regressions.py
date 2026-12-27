@@ -1,7 +1,7 @@
 """Regression tests for the 2026-12-22 reviews: ways the busy gate could call a busy or unknown server
 idle, or save a request that measured nothing. Two describe behaviour that was already right on 0.1.0:
 the error and empty page, and the run without a metrics URL."""
-import contextlib, io, json, os, sys, tempfile, threading, unittest, urllib.error, warnings
+import contextlib, io, json, os, re, sys, tempfile, threading, time, unittest, urllib.error, warnings
 from unittest import mock
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
@@ -11,13 +11,17 @@ IDLE = "vllm:num_requests_running 0\nvllm:num_requests_waiting 0\nvllm:prompt_to
 LLAMA = "llamacpp:requests_processing %d\nllamacpp:requests_deferred 0\nllamacpp:prompt_tokens_total 10\n"
 TOK = {"choices": [{"delta": {"content": "tok "}}]}
 USE = {"choices": [], "usage": {"prompt_tokens": 100, "completion_tokens": 2}}
+COUNTED = re.compile(r"^(\S*(?:prompt_tokens\w*_total|input_length_sum)(?:\{.*\})? )(\d+)", re.M)
 
 
 class Server:
-    """/metrics serves pages in order (the last one repeats); a chat request streams the given events."""
+    """/metrics serves pages in order (the last one repeats); a number stands for an answer with that status code
+    and None for 500. The prompt token counters of a page that repeats grow by 100 with each request, as on a real
+    server. A chat request streams the given events."""
     def __init__(self, pages, events=(TOK, TOK, USE), cut=False, promise=0, refuse=None):
         pages = list(pages)
         self.posts = 0
+        self.page_keys = []         # the Authorization header of each read of /metrics
         outer = self
 
         class H(BaseHTTPRequestHandler):
@@ -26,9 +30,15 @@ class Server:
 
             def do_GET(self):
                 page = pages.pop(0) if len(pages) > 1 else pages[0]
-                self.send_response(200 if page is not None else 500)
+                if page is pages[0] and isinstance(page, str):
+                    outer.first = getattr(outer, "first", outer.posts)
+                    page = COUNTED.sub(lambda m: "%s%d" % (m[1], int(m[2]) + 100 * (outer.posts - outer.first)), page)
+                data = page.encode() if isinstance(page, str) else b""
+                outer.page_keys.append(self.headers.get("Authorization"))
+                self.send_response(page if isinstance(page, int) else 200 if page is not None else 500)
+                self.send_header("Content-Length", str(len(data)))
                 self.end_headers()
-                self.wfile.write((page or "").encode())
+                self.wfile.write(data)
 
             def do_POST(self):
                 outer.posts += 1
@@ -59,7 +69,9 @@ class T(unittest.TestCase):
         s = Server(pages, **kw)
         self.addCleanup(s.srv.server_close)
         self.addCleanup(s.srv.shutdown)
-        with tempfile.TemporaryDirectory() as d, contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+        # these tests count the reads of the page, and older code read it once: the second look has its own in test_review.py
+        with tempfile.TemporaryDirectory() as d, contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()), \
+                mock.patch.object(bg, "look_again", lambda sample, seconds, first, *a: (None, first), create=True):
             out = os.path.join(d, "o.json")
             rc = bg.main(["run", "--base", s.url + "/v1", "--model", "m", "--metrics-url", s.url + "/metrics",
                           "--pause", "0", "--out", out, "--words"] + list(words) + list(extra))
@@ -72,7 +84,7 @@ class T(unittest.TestCase):
 
     def test_a_busy_server_gets_no_request(self):
         for running, waiting in ((3, 0), (0, 1)):
-            self.assertRefused("vllm:num_requests_running %d\nvllm:num_requests_waiting %d\n" % (running, waiting))
+            self.assertRefused("vllm:num_requests_running %d\nvllm:num_requests_waiting %d\nvllm:prompt_tokens_total 5\n" % (running, waiting))
 
     def test_prompt_answer_and_key_are_not_in_the_output(self):
         answer = {"choices": [{"delta": {"content": "SECRET-ANSWER"}}]}
@@ -181,7 +193,7 @@ class T(unittest.TestCase):
     def test_unknown_or_partial_metric_names_are_refused(self):
         self.assertRefused("sglang:num_running_reqs 5\n")
         self.assertRefused("vllm:num_requests_waiting 0\nvllm:prompt_tokens_total 5\n")
-        self.assertRefused("vllm:num_requests_running 0\n")
+        self.assertRefused("vllm:num_requests_running 0\nvllm:prompt_tokens_total 5\n")
 
     def test_error_page_and_empty_page_are_refused(self):
         self.assertRefused("<html>Bad gateway</html>\n")
@@ -198,15 +210,15 @@ class T(unittest.TestCase):
                 self.assertEqual((rc, json.load(f)["gated"]), (0, False))
 
     def test_nan_is_not_idle(self):
-        self.assertRefused("vllm:num_requests_running NaN\nvllm:num_requests_waiting 0\n")
+        self.assertRefused("vllm:num_requests_running NaN\nvllm:num_requests_waiting 0\nvllm:prompt_tokens_total 5\n")
 
     def test_line_with_timestamp_or_brace_in_label_is_read(self):
-        self.assertRefused('vllm:num_requests_running{m="a"} 3 1766400000000\nvllm:num_requests_waiting 0\n')
-        self.assertRefused('vllm:num_requests_running{m="a}b"} 3\nvllm:num_requests_waiting 0\n')
+        self.assertRefused('vllm:num_requests_running{m="a"} 3 %d\nvllm:num_requests_waiting 0\nvllm:prompt_tokens_total 5\n' % (time.time() * 1000))
+        self.assertRefused('vllm:num_requests_running{m="a}b"} 3\nvllm:num_requests_waiting 0\nvllm:prompt_tokens_total 5\n')
 
     def test_the_value_of_a_line_with_timestamp_or_brace_in_label_is_read(self):
         """The test above also passes when such a line is skipped, because a page without it is refused."""
-        for line in ('{m="a"} 3 1766400000000', '{m="a}b"} 3', " 3 1766400000000"):
+        for line in ('{m="a"} 3 %d' % (time.time() * 1000), '{m="a}b"} 3', " 3 %d" % (time.time() * 1000)):
             page = bg.parse_metrics("vllm:num_requests_running" + line + "\n")
             self.assertEqual(page.get("vllm:num_requests_running"), 3.0, line)
 
@@ -331,7 +343,7 @@ class T(unittest.TestCase):
         rc, runs, _ = self.bench([IDLE % 1000, IDLE % 1000, IDLE % 90000])
         self.assertEqual(runs[0]["reason"], "other clients sent 88900 prompt tokens since start")
         no_usage = [TOK, b"data: [DONE]\n\n"]     # a restart gives a new start value, and the count of such requests starts again
-        rc, runs, _ = self.bench([IDLE % 9000, IDLE % 9000, IDLE % 9000, IDLE % 10, IDLE % 5010],
+        rc, runs, _ = self.bench([IDLE % 9000, IDLE % 9000, IDLE % 9100, IDLE % 10, IDLE % 5010],
                                  words=("10", "20", "30"), events=no_usage)
         self.assertEqual([r["status"] for r in runs], ["ok", "contaminated", "deferred"])
         self.assertIn("our own 1 request(s)", runs[1]["reason"])

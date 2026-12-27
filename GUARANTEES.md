@@ -22,5 +22,13 @@ Check it yourself: `python -m unittest discover -s tests -p test_guarantees.py`.
 | no-text-kept | The output file holds neither the prompt nor the answer. | `test_regressions.T.test_prompt_answer_and_key_are_not_in_the_output` |
 | no-key-kept | The key is not written or printed. In an error message it is replaced where it appears word for word. | `test_regressions.T.test_the_key_is_in_no_saved_error` |
 | not-measured | A counter that the server did not publish is shown as `not measured`, never as 0. | `test_regressions.Cycle2.test_a_missing_counter_is_not_measured_not_zero` |
+| token-counter-needed | Nothing is sent if the prompt token counter is missing, unless the operator gives that check up. | `test_blind_spots.Blind.test_a_page_without_the_prompt_token_counter_is_refused` |
+| other-states | Nothing is sent if a gauge that benchgate does not know, but that by its name counts requests, is not 0. | `test_blind_spots.Blind.test_requests_in_a_state_without_a_name_of_its_own_are_seen` |
+| two-engines | Nothing is sent if the page has the metrics of two known engines and the operator named neither. | `test_blind_spots.Blind.test_two_engines_on_one_page_are_refused_until_one_is_named` |
+| whole-sum | Nothing is sent if one label set of the running or waiting number cannot be read. | `test_blind_spots.Blind.test_a_label_set_that_cannot_be_read_does_not_count_as_zero` |
+| second-look | Nothing is sent if a second look at the page, `--second-look` seconds after the first, finds requests. | `test_review.Review.test_a_user_who_shows_only_in_the_second_look_is_seen` |
+| live-page | If the prompt token counter does not move after our own request, that result is not counted; the run ends once our tokens must have shown. | `test_review.Review.test_a_frozen_page_is_noticed_after_one_request_and_ends_the_run` |
+| whole-page | Nothing is sent on a page that is cut short, or whose end cannot be known. | `test_review.Review.test_a_page_that_was_cut_short_is_refused` |
+| failed-answer | If our request failed and the prompt token counter did not move, the run ends. | `test_review.Review.test_a_failed_answer_does_not_let_a_frozen_page_pass` |
 
-Not in the table: that the measured times are right (no reference to compare with), and behaviour with a live vLLM or llama.cpp server. An error message is kept (200 characters, with our own words); if a server repeats the prompt there, that part is kept too. An encoded, shortened or altered copy of the key also stays. Read the error rows before you share a file.
+Not in the table: that a gauge of the server is up to date, that the measured times are right (no reference to compare with), and behaviour with a live vLLM or llama.cpp server. An error message is kept (200 characters, with our own words); if a server repeats the prompt there, that part is kept too. An encoded, shortened or altered copy of the key also stays. Read the error rows before you share a file.

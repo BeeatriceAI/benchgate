@@ -1,0 +1,10 @@
+# TYPE tgi_batch_current_size gauge
+tgi_batch_current_size 0
+# TYPE tgi_queue_size gauge
+tgi_queue_size 0
+# TYPE tgi_request_count counter
+tgi_request_count 9
+# TYPE tgi_request_input_length histogram
+tgi_request_input_length_bucket{le="+Inf"} 9
+tgi_request_input_length_sum 1000
+tgi_request_input_length_count 9

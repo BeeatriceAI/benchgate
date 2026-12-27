@@ -1,6 +1,6 @@
 # Defects found and fixed
 
-Real defects of this repository, each with the commit that fixed it and the test that watches for it. The first commit is from 2026-12-04. All of these were found in our own reviews and testing and fixed on 2026-12-22 or 23; none came from a user report. Rows marked "review" are gaps that a second review found in an earlier fix before that fix was merged; the gap itself can be older than that fix.
+Real defects of this repository, each with the commit that fixed it and the test that watches for it. The first commit is from 2026-12-04. All of these were found in our own reviews and testing and fixed on 2026-12-22, 23 or 27; none came from a user report. Rows marked "review" are gaps that a second review found in an earlier fix before that fix was merged; the gap itself can be older than that fix.
 
 | Id | What went wrong | Fix commit | Regression test |
 |---|---|---|---|
@@ -34,6 +34,23 @@ Real defects of this repository, each with the commit that fixed it and the test
 | empty-option-runs-ungated | An empty `--metrics-url` (a shell variable that was not set) ran the benchmark with the gate off. | `19b3763` | `test_regressions.T.test_an_empty_metrics_url_does_not_switch_the_gate_off` |
 | key-file-cannot-be-opened | A key file that is missing or cannot be opened ended in a Python traceback. | `19b3763` | `test_regressions.T.test_a_key_file_that_cannot_be_opened_is_refused_without_a_traceback` |
 | cut-off-snapshot-line | One cut-off line in a counters snapshot file ended the report in a traceback. | `47fb6ad` | `test_regressions.Cycle8.test_a_cut_off_line_is_named_and_the_rest_is_reported` |
+| no-token-counter-not-said | A page without the prompt token counter (renamed, for example) switched off the check for other clients' tokens, and nothing said so. | `f370412` | `test_blind_spots.Blind.test_a_page_without_the_prompt_token_counter_is_refused` |
+| late-token-counter | If the token counter appeared on the page only after the first check, it was not checked for the rest of the run. | `f370412` | `test_blind_spots.Blind.test_a_token_counter_that_appears_later_gives_a_new_start_value` |
+| swapped-requests-not-seen | Requests in another state than running or waiting (`vllm:num_requests_swapped` up to vLLM 0.9.0) were not seen. | `f370412` | `test_blind_spots.Blind.test_requests_in_a_state_without_a_name_of_its_own_are_seen` |
+| second-engine-not-seen | With the metrics of two engines on one page only the first was read, so a busy second one looked idle. | `f370412` | `test_blind_spots.Blind.test_two_engines_on_one_page_are_refused_until_one_is_named` |
+| unreadable-label-set | A line for one label set that could not be read was skipped, so its running requests were missing from the sum. | `f370412` | `test_blind_spots.Blind.test_a_label_set_that_cannot_be_read_does_not_count_as_zero` |
+| negative-label-set | A label set with a negative value cancelled the running requests of another one. | `f370412` | `test_blind_spots.Blind.test_a_negative_label_set_does_not_cancel_a_busy_one` |
+| deferral-without-a-pause | After a deferral the next check followed at once: on a busy server all repeats were used up in an instant. | `f370412` | `test_blind_spots.Blind.test_a_deferred_row_waits_before_the_next_check` |
+| lagging-gauge | A gauge that lags behind the work was read once: a user who had just started was not seen. (review) | `d3357b0` | `test_review.Review.test_a_user_who_shows_only_in_the_second_look_is_seen` |
+| frozen-page | A page that never changes, from a cache for example, was trusted for the whole run. (review) | `d3357b0` | `test_review.Review.test_a_frozen_page_is_noticed_after_one_request_and_ends_the_run` |
+| page-without-end | A page that came in small pieces was read for as long as it lasted. (review) | `d3357b0` | `test_review.Review.test_a_page_that_never_ends_is_given_up` |
+| cut-page | A page that was cut off, with code 206 or without a length, was read as if it were whole. (review) | `d3357b0` | `test_review.Review.test_a_page_that_was_cut_short_is_refused` |
+| old-sample | The timestamp of a sample was not looked at, so numbers hours old counted as now. (review) | `d3357b0` | `test_review.Review.test_an_old_sample_does_not_count` |
+| other-names | Names in capital letters or with other words (`ongoing`, `tgi_queue_size`) were not taken for requests. (review) | `d3357b0` | `test_review.Review.test_requests_under_other_names_are_seen` |
+| restart-in-the-second-look | If the engine restarted between the two looks, other clients' tokens were not noticed for the rest of the run. (review) | `9fa9cce` | `test_review.Review.test_a_restart_at_any_read_does_not_switch_the_token_check_off` |
+| restart-without-a-counter | The same if the first page after a restart had no token counter yet. (review) | `9fa9cce` | `test_review.Review.test_a_restart_with_a_page_that_has_no_counter_yet` |
+| counter-in-steps | llama.cpp shows its token counter with six digits, so from some millions on a live page could be taken for a frozen one, and the run ended. (review) | `9fa9cce` | `test_review.Review.test_a_counter_shown_in_steps_is_not_taken_for_a_frozen_one` |
+| failed-answer-not-checked | After a failed answer the page was not checked, so on a frozen page every request went out. (review) | `9fa9cce` | `test_review.Review.test_a_failed_answer_does_not_let_a_frozen_page_pass` |
 
 One more defect is not in the table, because it is a file mode and not a text: `tools/hooks/pre-push` was not marked as executable, so on Linux git ignored the hook after the `cp` in the README and pushed without a check (macOS not tried). Found on 2026-12-22 by the first test that makes a real `git push`; the three tests `test_the_hook_...` in `tests/test_commit_email_check.py` fail on Linux without the mode.
 

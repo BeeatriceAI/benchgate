@@ -33,12 +33,10 @@
    },
    {
     "fixed": [
-     "    if names is None:",
-     "        return \"no running and waiting"
+     "        return no_engine(now, named) + \" (fail closed)\""
     ],
     "before": [
-     "    if names is None:",
-     "        return None and \"no running and waiting"
+     "        return None"
     ]
    }
   ]
@@ -52,12 +50,12 @@
   "undo": [
    {
     "fixed": [
-     "    if names is None:",
-     "        return \"no running and waiting"
+     "        return no_engine(now, named) + \" (fail closed)\"",
+     "    active = sum(now[n] for n in names[0] + names[1])"
     ],
     "before": [
-     "    if names is None:",
-     "        return None and \"no running and waiting"
+     "        names = ((RUNNING,), (WAITING,), PROMPT_TOK)",
+     "    active = sum(now.get(n, 0.0) for n in names[0] + names[1])"
     ]
    }
   ]
@@ -88,7 +86,7 @@
   "undo": [
    {
     "fixed": [
-     "    return foreign_reason(now, start, own_prompt_tokens, max_foreign_prompt_tokens, uncounted)"
+     "    return foreign_reason(now, start, own_prompt_tokens, max_foreign_prompt_tokens, uncounted, named)"
     ],
     "before": [
      "    return None"
@@ -124,7 +122,7 @@
   "undo": [
    {
     "fixed": [
-     "            return \"%g request(s) running and %g waiting after the request\" % (running, waiting)"
+     "            return \"%g request(s) running and %g waiting after the request\" % (running, waiting) + (odd and \"; \" + odd)"
     ],
     "before": [
      "            break"
@@ -141,7 +139,7 @@
   "undo": [
    {
     "fixed": [
-     "    if counter_fell(now, last):",
+     "    if counter_fell(now, last, named):",
      "        return"
     ],
     "before": [
@@ -283,6 +281,168 @@
     ],
     "before": [
      "    return fmt % (value or 0)"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "token-counter-needed",
+  "guarantee": "Nothing is sent if the prompt token counter is missing, unless the operator gives that check up.",
+  "file": "benchgate.py",
+  "test": "test_blind_spots.Blind.test_a_page_without_the_prompt_token_counter_is_refused",
+  "fails_with": "(1, 'deferred', 0)",
+  "undo": [
+   {
+    "fixed": [
+     "    if names[2] and names[2] not in now:"
+    ],
+    "before": [
+     "    if False:"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "other-states",
+  "guarantee": "Nothing is sent if a gauge that benchgate does not know, but that by its name counts requests, is not 0.",
+  "file": "benchgate.py",
+  "test": "test_blind_spots.Blind.test_requests_in_a_state_without_a_name_of_its_own_are_seen",
+  "fails_with": "(1, 'deferred', 0)",
+  "undo": [
+   {
+    "fixed": [
+     "    odd = unknown_requests(now, names, named)",
+     "    if odd:"
+    ],
+    "before": [
+     "    odd = \"\"",
+     "    if odd:"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "two-engines",
+  "guarantee": "Nothing is sent if the page has the metrics of two known engines and the operator named neither.",
+  "file": "benchgate.py",
+  "test": "test_blind_spots.Blind.test_two_engines_on_one_page_are_refused_until_one_is_named",
+  "fails_with": "(1, 'deferred', 0)",
+  "undo": [
+   {
+    "fixed": [
+     "    if len(found) != 1 or not all("
+    ],
+    "before": [
+     "    if not found or not all("
+    ]
+   }
+  ]
+ },
+ {
+  "id": "whole-sum",
+  "guarantee": "Nothing is sent if one label set of the running or waiting number cannot be read.",
+  "file": "benchgate.py",
+  "test": "test_blind_spots.Blind.test_a_label_set_that_cannot_be_read_does_not_count_as_zero",
+  "fails_with": "(1, 'deferred', 0)",
+  "undo": [
+   {
+    "fixed": [
+     "            m = None if quoted else _LINE.match(line.strip())",
+     "            try:"
+    ],
+    "before": [
+     "            m = _LINE.match(line.strip())",
+     "            if not m:",
+     "                continue",
+     "            try:"
+    ]
+   },
+   {
+    "fixed": [
+     "            except ValueError:",
+     "                value = math.nan"
+    ],
+    "before": [
+     "            except ValueError:",
+     "                continue"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "second-look",
+  "guarantee": "Nothing is sent if a second look at the page, `--second-look` seconds after the first, finds requests.",
+  "file": "benchgate.py",
+  "test": "test_review.Review.test_a_user_who_shows_only_in_the_second_look_is_seen",
+  "fails_with": "!= (1, 'deferred', 0)",
+  "undo": [
+   {
+    "fixed": [
+     "                if not why:",
+     "                    first = now"
+    ],
+    "before": [
+     "                if False:",
+     "                    first = now"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "live-page",
+  "guarantee": "If the prompt token counter does not move after our own request, that result is not counted; the run ends once our tokens must have shown.",
+  "file": "benchgate.py",
+  "test": "test_review.Review.test_a_frozen_page_is_noticed_after_one_request_and_ends_the_run",
+  "fails_with": "!= (1, ['contaminated'], 1)",
+  "undo": [
+   {
+    "fixed": [
+     "            if not still:"
+    ],
+    "before": [
+     "            if True:"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "whole-page",
+  "guarantee": "Nothing is sent on a page that is cut short, or whose end cannot be known.",
+  "file": "benchgate.py",
+  "test": "test_review.Review.test_a_page_that_was_cut_short_is_refused",
+  "fails_with": "!= (1, 'deferred', 0)",
+  "undo": [
+   {
+    "fixed": [
+     "            raise NotWhole(\"the answer does not say"
+    ],
+    "before": [
+     "            print(\"the answer does not say"
+    ]
+   },
+   {
+    "fixed": [
+     "                if not chunked and len(data) != int(length) or data and not data.endswith(b\"\\n\"):"
+    ],
+    "before": [
+     "                if False:"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "failed-answer",
+  "guarantee": "If our request failed and the prompt token counter did not move, the run ends.",
+  "file": "benchgate.py",
+  "test": "test_review.Review.test_a_failed_answer_does_not_let_a_frozen_page_pass",
+  "fails_with": "!= (1, ['error'], 1)",
+  "undo": [
+   {
+    "fixed": [
+     "                if why and why.startswith(NOT_LIVE):"
+    ],
+    "before": [
+     "                if why and not failed and why.startswith(NOT_LIVE):"
     ]
    }
   ]
