@@ -9,7 +9,7 @@
 **It has never been run against a real server.** Everything in the repository was tested on a small fake server that is part of the repository, or on metrics pages written by hand. No number here says anything about a real model or a real machine.
 
 <!-- facts: written by tools/facts.py, do not edit by hand -->
-**Facts**, counted by `tools/facts.py` and checked in CI: 160 tests; coverage floor 94%; CI on Linux (Python 3.9, 3.12, 3.14) and Windows (Python 3.12); last release 0.2.0, 2026-12-22; 53 defects listed, the fixes of 43 are not in that release; runs against a real server: 0
+**Facts**, counted by `tools/facts.py` and checked in CI: 160 tests; coverage floor 94%; CI on Linux (Python 3.9, 3.12, 3.14) and Windows (Python 3.12); last release 0.3.0, 2026-12-27; 53 defects listed, the fixes of 0 are not in that release; runs against a real server: 0
 <!-- /facts -->
 
 ## Try it in one minute
@@ -94,10 +94,10 @@ After a request that failed, nobody can tell whether the counter should have mov
 
 ## Install and use
 
-The last release is 0.2.0 from 2026-12-22. The fixes of most of the defects listed in [DEFECTS.md](DEFECTS.md) are not in it. One missing fix is for a defect that can write the access key into the output file. Until the next release, install from the main branch.
+The last release is 0.3.0 from 2026-12-27. **If you have 0.2.0, upgrade:** it can write the access key into the output file. Check the error rows of files it wrote before you share them. [DEFECTS.md](DEFECTS.md) gives the first release that has each fix.
 
 ```
-pip install git+https://github.com/BeeatriceAI/benchgate
+pip install --upgrade git+https://github.com/BeeatriceAI/benchgate@v0.3.0
 ```
 
 Or copy `benchgate.py`: one file, Python 3.9 or newer, no dependencies. Each command below is one line, so it works in any shell:

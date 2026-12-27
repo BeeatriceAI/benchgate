@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased (0.3.0.dev0)
+## 0.3.0 - 2026-12-27
+**Upgrade from 0.2.0.** Release 0.2.0 can write your access key into the output file: when a server repeats the key in an error event or in the status line, when `BENCHGATE_KEY` ends in a line break, or when the key file has more than one line. Check output files that 0.2.0 wrote, in the error rows, before you share them; if a key is in one that others have seen, replace the key.
+
 Not run against a live llama.cpp or vLLM server: tested on synthetic pages.
 - Changed: the first line of `--help` and the package description no longer say that the tool refuses to run, or defers, while real users are on the server. It goes by the server's metrics page. CORRECTIONS.md lists this and the other statements that were wrong.
 - Changed: `examples/try_it.py` has a third case, a second client that arrives during the run, and says in its last line that all of it is synthetic. It now takes about 15 seconds.
@@ -42,7 +44,7 @@ Not run against a live llama.cpp or vLLM server: tested on synthetic pages.
 - Fixed: an event of an unexpected shape in the answer (`data: null`, `"choices": [null]`, a token count that is text) stopped `run`, and the rows already measured were lost. It is now passed over. A quoted `"[DONE]"` counts as the end.
 - Fixed: after a failed request, or an answer without a token count, our own prompt tokens could be reported as `other clients sent N prompt tokens`. The reason now says that they may be ours. Such requests are still deferred or marked, as before.
 - Changed: a token count that cannot be right (not a number, negative, or 1e15 and more) is left out. Before, one such prompt token count could get later requests deferred on an idle server; they are now sent. The server's own counter is still checked.
-- Changed: the version is `0.3.0.dev0`, so a result from this code cannot be read as one from 0.2.0.
+- Changed: the version is `0.3.0`, so a result from this code cannot be read as one from 0.2.0.
 - Fixed: a key file saved as UTF-16 or UTF-32 ended in a traceback. It is now refused with a message that says to save it as UTF-8.
 - Changed: for a tag with a disallowed address, `commit_email_check` says to make the tag again. Before, it said to rewrite commits.
 - Added: two limits of the commit e-mail check are now written down (`mergetag`, `--force`).

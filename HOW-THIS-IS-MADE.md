@@ -7,7 +7,7 @@ The code, the tests and these pages are written by AI coding agents (Anthropic's
 **Reviews.** A second agent session, which did not write the change, reviews some of the changes and tries to break them. Not all of them.
 
 - A review is on record for the pull requests 2, 4, 6, 9, 10, 15, 16 and 17. The record is in the description of that pull request, in the description of a later one (5 for 4, and 8 for 6), or in the rows marked "review" in DEFECTS.md.
-- For 1, 3, 5, 7, 8, 11, 12, 13 and 14 there is no review on record.
+- For 1, 3, 5, 7, 8, 11, 12, 13, 14 and 18 there is no review on record.
 - GitHub's own review function was not used for any of them.
 - The attacks of one review are kept as tests in `tests/test_review.py`.
 

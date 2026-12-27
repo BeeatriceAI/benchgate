@@ -534,7 +534,7 @@ class Cycle2(unittest.TestCase):
         self.assertEqual([x.split(",")[1] for x in lines], ["target_words", "1"])
 
     def test_changed_rules_do_not_carry_the_released_version(self):
-        self.assertEqual(bg.__version__, "0.3.0.dev0")
+        self.assertEqual(bg.__version__, "0.3.0")
         with open(os.path.join(os.path.dirname(bg.__file__), "pyproject.toml"), encoding="utf-8") as f:
             self.assertIn('version = "%s"' % bg.__version__, f.read())
 
