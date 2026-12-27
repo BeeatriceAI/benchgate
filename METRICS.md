@@ -1,6 +1,6 @@
 # Metric names, and what a metrics page must be like
 
-**Not checked on a running server.** The names below were read in the source code of the releases named in the table. The pages in `tests/pages/` are written by hand after that source.
+**Not checked on a running server.** The pages in `tests/pages/`, which the tests use, are written by hand after the source code named in the table.
 
 Two engines are built in. For any other, or after a rename, nothing is sent until you name the metrics yourself. The names were read in the source of these releases on 2026-12-27, not on a running server:
 

@@ -1,0 +1,35 @@
+name: Report from a real server
+description: You ran benchgate against a real vLLM, llama.cpp or other server. Tell us what happened, also if it went wrong.
+title: "Real server: "
+body:
+  - type: markdown
+    attributes:
+      value: "Leave out keys, prompts and host names. Look at the `error` rows of an output file before you paste it."
+  - type: input
+    id: engine
+    attributes: {label: "Engine, its version, and the flags it was started with"}
+    validations: {required: true}
+  - type: input
+    id: env
+    attributes: {label: "benchgate version or commit, OS and Python version"}
+    validations: {required: true}
+  - type: textarea
+    id: command
+    attributes: {label: "The command you ran", description: "With the address replaced by a placeholder."}
+    validations: {required: true}
+  - type: textarea
+    id: output
+    attributes: {label: "What it printed", description: "The summary line, and every line that begins with deferred, contaminated or unverified."}
+    validations: {required: true}
+  - type: dropdown
+    id: deferred
+    attributes:
+      label: "Did it defer while somebody else used the server?"
+      options: ["Yes", "No, it sent a request beside theirs", "Nobody else used the server", "I could not tell"]
+    validations: {required: true}
+  - type: textarea
+    id: trace
+    attributes: {label: "Output of tools/live_trace.py check, if you recorded a trace", description: "Optional. It prints no address and no key, but it prints the --server text and the model name."}
+  - type: textarea
+    id: wrong
+    attributes: {label: "Anything that looked wrong, or that the README did not prepare you for"}

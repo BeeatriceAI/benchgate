@@ -115,6 +115,8 @@ python tools/live_trace.py check trace.jsonl --run run.json
 
 There is no result from a real server. So the repository publishes no table of measurements and no chart. When a real run exists it will be added as `results/RUN-<date>.json` with `results/RECEIPT.md`, which gives the command line, the benchgate commit, the engine version and the time.
 
+If you run it against a real vLLM or llama.cpp server, please tell us what happened, also if it went wrong, not only if it worked. Use the issue form named ["Report from a real server"](https://github.com/BeeatriceAI/benchgate/issues/new?template=real-server.yml) and leave out keys, prompts and host names. We will link the reports from this section.
+
 ## Check it yourself
 
 | Claim | Command |
@@ -125,7 +127,7 @@ There is no result from a real server. So the repository publishes no table of m
 | The facts line above is current | `python tools/facts.py --check` |
 | The corrected statements were where CORRECTIONS.md says, and are gone | `python -m unittest discover -s tests -p test_docs.py` (needs the git history) |
 
-The first command includes the others and prints nothing for several minutes: 4 minutes 30 seconds on our Windows machine on 2026-12-27. CI runs it on every pull request, and measures line and branch coverage of `benchgate.py`. The coverage number says which lines ran, not that each is checked. [GUARANTEES.md](GUARANTEES.md) names the test for each promise of the tool.
+The first command includes the others and prints nothing for several minutes: 4 minutes 38 seconds on our Windows machine on 2026-12-27. CI runs it on every pull request, and measures line and branch coverage of `benchgate.py`. The coverage number says which lines ran, not that each is checked. [GUARANTEES.md](GUARANTEES.md) names the test for each promise of the tool.
 
 ## Mistakes and corrections
 
