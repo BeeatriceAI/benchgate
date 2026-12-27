@@ -2,6 +2,14 @@
 
 ## Unreleased (0.3.0.dev0)
 Not run against a live llama.cpp or vLLM server: tested on synthetic pages.
+- **Fixed, may need action:** a metrics page without the prompt token counter switched off the check for other clients' tokens without a word. It is now refused. Name the counter with `--prompt-tokens-metric`, or give the check up with `--no-prompt-tokens-metric`.
+- Fixed: these pages looked idle and are now refused: requests in another state than running or waiting (`vllm:num_requests_swapped`), a second engine on the page, a label set that cannot be read or is negative. `--ignore-metric` passes over a gauge that is harmless.
+- Fixed: a token counter that appears on the page only after the first check is now used from then on.
+- Changed: after a deferral `run` waits `--pause` seconds, as after a request. Before, all repeats were used up at once on a busy server; a deferred run now takes longer.
+- Changed: the reason for an unreadable page gives the HTTP code, and the one for unknown names ends in `; name yours with --running-metric (fail closed)`. Scripts that compare the text must change.
+- Added: `--running-metric`, `--waiting-metric` and `--prompt-tokens-metric` for engines that are not built in, with the names for SGLang and TGI in the README, and `--key-for-metrics` for a llama.cpp server with an API key.
+- Added: `tools/live_trace.py`, which records a run while a second client uses the server, and checks such a record offline. Tried on the fake server only.
+- Changed: the fake server counts its open requests, and gives a longer answer if more than 256 tokens are asked for.
 - Added: line and branch coverage in CI, with a floor.
 - **Fixed, may need action:** an empty `--metrics-url` (for example from a shell variable that was not set) ran the benchmark with the gate off, on a server that may be in use. It now exits 2 and sends nothing; so does an empty `--key-file`. To run ungated, leave the option out.
 - Fixed: a key file that is missing or cannot be opened ended in a traceback. It is now a message and exit 2.

@@ -10,12 +10,12 @@
   "undo": [
    {
     "fixed": [
-     "        return \"no running and waiting metrics of a known engine (%s) on the page (fail closed)\" % \", \".join(ENGINES)",
-     "    active = now[names[0]] + now[names[1]]"
+     "        return no_engine(now, named) + \" (fail closed)\"",
+     "    active = sum(now[n] for n in names[0] + names[1])"
     ],
     "before": [
-     "        names = ENGINES[\"vllm\"]",
-     "    active = now.get(names[0], 0.0) + now.get(names[1], 0.0)"
+     "        names = ((RUNNING,), (WAITING,), PROMPT_TOK)",
+     "    active = sum(now.get(n, 0.0) for n in names[0] + names[1])"
     ]
    }
   ]
@@ -48,7 +48,8 @@
   "file": "benchgate.py",
   "what": "A metric line with a timestamp, or with `}` inside a label value, was skipped, so its running requests were not seen.",
   "test": "test_regressions.T.test_the_value_of_a_line_with_timestamp_or_brace_in_label_is_read",
-  "fails_with": "None != 3.0",
+  "fails_with": "!= 3.0",
+  "fails_at": "self.assertEqual(page.get(\"vllm:num_requests_running\"), 3.0, line)",
   "undo": [
    {
     "fixed": [
@@ -71,10 +72,10 @@
   "undo": [
    {
     "fixed": [
-     "                if start is None or counter_fell(now, last):"
+     "                if start is None or counter_fell(now, last, named) or counter_is_new(now, start, named):"
     ],
     "before": [
-     "                if start is not None and counter_fell(now, last):"
+     "                if start is not None and counter_fell(now, last, named):"
     ]
    }
   ]
@@ -185,8 +186,8 @@
   "undo": [
    {
     "fixed": [
-     "        if not (running == 1 and waiting == 0) or time.perf_counter() >= deadline:",
-     "            return \"%g request(s) running and %g waiting after the request\" % (running, waiting)",
+     "        if not (running <= 1 and waiting == 0) or time.perf_counter() >= deadline:",
+     "            return \"%g request(s) running and %g waiting after the request\" % (running, waiting) + (odd and \"; \" + odd)",
      "        time.sleep(0.1)"
     ],
     "before": [
@@ -206,7 +207,7 @@
   "undo": [
    {
     "fixed": [
-     "                if start is None or counter_fell(now, last):"
+     "                if start is None or counter_fell(now, last, named) or counter_is_new(now, start, named):"
     ],
     "before": [
      "                if start is None:"
@@ -214,7 +215,7 @@
    },
    {
     "fixed": [
-     "    if counter_fell(now, last):",
+     "    if counter_fell(now, last, named):",
      "        return \"prompt token counter fell during the request (engine restarted?)\"",
      ""
     ],
@@ -676,6 +677,165 @@
     ],
     "before": [
      "            except ZeroDivisionError:"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "no-token-counter-not-said",
+  "fixed": "2026-12-27",
+  "commit": "f370412",
+  "file": "benchgate.py",
+  "what": "A page without the prompt token counter (renamed, for example) switched off the check for other clients' tokens, and nothing said so.",
+  "test": "test_blind_spots.Blind.test_a_page_without_the_prompt_token_counter_is_refused",
+  "fails_with": "!= (1, 'deferred', 0)",
+  "fails_at": "self.assertEqual((rc, runs[0][\"status\"], s.posts), (1, \"deferred\", 0), text)",
+  "undo": [
+   {
+    "fixed": [
+     "    if names[2] and names[2] not in now:"
+    ],
+    "before": [
+     "    if False:"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "late-token-counter",
+  "fixed": "2026-12-27",
+  "commit": "f370412",
+  "file": "benchgate.py",
+  "what": "If the token counter appeared on the page only after the first check, it was not checked for the rest of the run.",
+  "test": "test_blind_spots.Blind.test_a_token_counter_that_appears_later_gives_a_new_start_value",
+  "fails_with": "['deferred', 'ok'",
+  "fails_at": "self.assertEqual([r[\"status\"] for r in runs]",
+  "undo": [
+   {
+    "fixed": [
+     "                if start is None or counter_fell(now, last, named) or counter_is_new(now, start, named):"
+    ],
+    "before": [
+     "                if start is None or counter_fell(now, last, named):"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "swapped-requests-not-seen",
+  "fixed": "2026-12-27",
+  "commit": "f370412",
+  "file": "benchgate.py",
+  "what": "Requests in another state than running or waiting (`vllm:num_requests_swapped` up to vLLM 0.9) were not seen.",
+  "test": "test_blind_spots.Blind.test_requests_in_a_state_without_a_name_of_its_own_are_seen",
+  "fails_with": "!= (1, 'deferred', 0)",
+  "fails_at": "self.assertEqual((rc, runs[0][\"status\"], s.posts), (1, \"deferred\", 0), text)",
+  "undo": [
+   {
+    "fixed": [
+     "    odd = unknown_requests(now, names, named)",
+     "    if odd:"
+    ],
+    "before": [
+     "    odd = \"\"",
+     "    if odd:"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "second-engine-not-seen",
+  "fixed": "2026-12-27",
+  "commit": "f370412",
+  "file": "benchgate.py",
+  "what": "With the metrics of two engines on one page only the first was read, so a busy second one looked idle.",
+  "test": "test_blind_spots.Blind.test_two_engines_on_one_page_are_refused_until_one_is_named",
+  "fails_with": "!= (1, 'deferred', 0)",
+  "fails_at": "self.assertEqual((rc, runs[0][\"status\"], s.posts), (1, \"deferred\", 0), text)",
+  "undo": [
+   {
+    "fixed": [
+     "    if len(found) != 1 or not all("
+    ],
+    "before": [
+     "    if not found or not all("
+    ]
+   }
+  ]
+ },
+ {
+  "id": "unreadable-label-set",
+  "fixed": "2026-12-27",
+  "commit": "f370412",
+  "file": "benchgate.py",
+  "what": "A line for one label set that could not be read was skipped, so its running requests were missing from the sum.",
+  "test": "test_blind_spots.Blind.test_a_label_set_that_cannot_be_read_does_not_count_as_zero",
+  "fails_with": "!= (1, 'deferred', 0)",
+  "fails_at": "self.assertEqual((rc, runs[0][\"status\"], s.posts), (1, \"deferred\", 0), text)",
+  "undo": [
+   {
+    "fixed": [
+     "            m = _LINE.match(line.strip())",
+     "            try:"
+    ],
+    "before": [
+     "            m = _LINE.match(line.strip())",
+     "            if not m:",
+     "                continue",
+     "            try:"
+    ]
+   },
+   {
+    "fixed": [
+     "            except ValueError:",
+     "                value = math.nan",
+     "            out"
+    ],
+    "before": [
+     "            except ValueError:",
+     "                continue",
+     "            out"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "negative-label-set",
+  "fixed": "2026-12-27",
+  "commit": "f370412",
+  "file": "benchgate.py",
+  "what": "A label set with a negative value cancelled the running requests of another one.",
+  "test": "test_blind_spots.Blind.test_a_negative_label_set_does_not_cancel_a_busy_one",
+  "fails_with": "!= (1, 'deferred', 0)",
+  "fails_at": "self.assertEqual((rc, runs[0][\"status\"], s.posts), (1, \"deferred\", 0), text)",
+  "undo": [
+   {
+    "fixed": [
+     "(value if value >= 0 else math.nan)"
+    ],
+    "before": [
+     "value"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "deferral-without-a-pause",
+  "fixed": "2026-12-27",
+  "commit": "f370412",
+  "file": "benchgate.py",
+  "what": "After a deferral the next check followed at once: on a busy server all repeats were used up in an instant.",
+  "test": "test_blind_spots.Blind.test_a_deferred_row_waits_before_the_next_check",
+  "fails_with": "[] != [7, 7, 7]",
+  "undo": [
+   {
+    "fixed": [
+     "                    close_row(row)",
+     "                    continue"
+    ],
+    "before": [
+     "                    out[\"runs\"].append(row)",
+     "                    continue"
     ]
    }
   ]

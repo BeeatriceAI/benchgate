@@ -75,7 +75,7 @@ class T(unittest.TestCase):
 
     def test_a_busy_server_gets_no_request(self):
         for running, waiting in ((3, 0), (0, 1)):
-            self.assertRefused("vllm:num_requests_running %d\nvllm:num_requests_waiting %d\n" % (running, waiting))
+            self.assertRefused("vllm:num_requests_running %d\nvllm:num_requests_waiting %d\nvllm:prompt_tokens_total 5\n" % (running, waiting))
 
     def test_prompt_answer_and_key_are_not_in_the_output(self):
         answer = {"choices": [{"delta": {"content": "SECRET-ANSWER"}}]}
@@ -184,7 +184,7 @@ class T(unittest.TestCase):
     def test_unknown_or_partial_metric_names_are_refused(self):
         self.assertRefused("sglang:num_running_reqs 5\n")
         self.assertRefused("vllm:num_requests_waiting 0\nvllm:prompt_tokens_total 5\n")
-        self.assertRefused("vllm:num_requests_running 0\n")
+        self.assertRefused("vllm:num_requests_running 0\nvllm:prompt_tokens_total 5\n")
 
     def test_error_page_and_empty_page_are_refused(self):
         self.assertRefused("<html>Bad gateway</html>\n")
@@ -201,11 +201,11 @@ class T(unittest.TestCase):
                 self.assertEqual((rc, json.load(f)["gated"]), (0, False))
 
     def test_nan_is_not_idle(self):
-        self.assertRefused("vllm:num_requests_running NaN\nvllm:num_requests_waiting 0\n")
+        self.assertRefused("vllm:num_requests_running NaN\nvllm:num_requests_waiting 0\nvllm:prompt_tokens_total 5\n")
 
     def test_line_with_timestamp_or_brace_in_label_is_read(self):
-        self.assertRefused('vllm:num_requests_running{m="a"} 3 1766400000000\nvllm:num_requests_waiting 0\n')
-        self.assertRefused('vllm:num_requests_running{m="a}b"} 3\nvllm:num_requests_waiting 0\n')
+        self.assertRefused('vllm:num_requests_running{m="a"} 3 1766400000000\nvllm:num_requests_waiting 0\nvllm:prompt_tokens_total 5\n')
+        self.assertRefused('vllm:num_requests_running{m="a}b"} 3\nvllm:num_requests_waiting 0\nvllm:prompt_tokens_total 5\n')
 
     def test_the_value_of_a_line_with_timestamp_or_brace_in_label_is_read(self):
         """The test above also passes when such a line is skipped, because a page without it is refused."""

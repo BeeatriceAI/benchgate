@@ -8,7 +8,7 @@ behaviour back; it is not always the old code word for word. Standard library on
 
 Exit 0 only if every defect is proven. This shows that the tests notice these defects, nothing more.
 """
-import argparse, json, os, re, shutil, subprocess, sys, tempfile
+import argparse, concurrent.futures, json, os, re, shutil, subprocess, sys, tempfile
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 
 
@@ -108,10 +108,10 @@ def main(argv=None):
     ns = ap.parse_args(argv)
     rows = [r for r in load() if not ns.ids or r["id"] in ns.ids]
     bad = 0
-    for r in rows:
-        why = problem(r, ns.history)
-        bad += why is not None
-        print("%s %s: %s" % ("PROVEN" if why is None else "NOT SHOWN", r["id"], why or r["test"]))
+    with concurrent.futures.ThreadPoolExecutor(4) as pool:         # each row has a copy and a process of its own
+        for r, why in zip(rows, pool.map(lambda r: problem(r, ns.history), rows)):
+            bad += why is not None
+            print("%s %s: %s" % ("PROVEN" if why is None else "NOT SHOWN", r["id"], why or r["test"]))
     print("%d of %d defects: the test fails without the fix and passes with it" % (len(rows) - bad, len(rows)))
     return 0 if rows and not bad and not set(ns.ids) - {r["id"] for r in rows} else 1
 
