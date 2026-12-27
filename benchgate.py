@@ -406,11 +406,28 @@ def named_metrics(a):
 
 
 def cmd_run(a) -> int:
+    """`run`. Ctrl+C does not cost the rows that are closed: they are saved, and the exit code is 130."""
+    a.partial = None
+    try:
+        return _run(a)
+    except KeyboardInterrupt:
+        if a.partial is None:           # nothing was sent yet
+            raise
+        a.partial["interrupted"] = True
+        print("interrupted: the row in work is lost, the rows before it are saved", file=sys.stderr)
+        save(a, a.partial)
+        return 130
+
+
+def _run(a) -> int:
     # an unset shell variable arrives as "": refuse it, or the run would go on without the gate or the key file
     for flag, value in (("--metrics-url", a.metrics_url), ("--key-file", a.key_file)):
         if value is not None and not value.strip():
             print("%s was given an empty value" % flag, file=sys.stderr)
             return 2
+    if not 0 <= a.pause < math.inf:             # time.sleep refuses it, but only after the first request was sent
+        print("--pause must be 0 or more seconds", file=sys.stderr)
+        return 2
     named = named_metrics(a)
     if isinstance(named, str):
         print(named, file=sys.stderr)
@@ -431,6 +448,11 @@ def cmd_run(a) -> int:
         print("the access key may hold only printable ASCII characters (no line break inside it)", file=sys.stderr)
         return 2
 
+    try:                                        # found out only at the end, every request was sent for nothing
+        open(a.out, "a", encoding="utf-8").close()
+    except OSError as e:
+        print("cannot write the output file: %s" % e.strerror, file=sys.stderr)
+        return 2
     a.key = key                                 # for the second client of tools/live_trace.py
     log = a.log or (lambda event, **fields: None)
     refusal = ""        # why the last read of the metrics page gave nothing, if the server said so
@@ -471,6 +493,7 @@ def cmd_run(a) -> int:
     if named != BUILT_IN:
         out["named_metrics"] = {"running": list(named.running), "waiting": list(named.waiting), "ignored": list(named.ignored),
                                 "prompt_tokens": {None: "built-in", "": "not checked"}.get(named.prompt_tokens, named.prompt_tokens)}
+    a.partial = out
     own, uncounted = 0.0, 0
     last = start            # the last page with a token counter that did not show a restart
     unmoved, seen = 0.0, None        # our tokens since the counter last moved, and the page where it stood then
@@ -532,6 +555,11 @@ def cmd_run(a) -> int:
                     row.update(status="unverified" if why.startswith(UNVERIFIED) else "contaminated", reason=why)
                     print("%s (%d words): %s" % (row["status"], words, why), file=sys.stderr)
             close_row(row)
+    return save(a, out)
+
+
+def save(a, out: dict) -> int:
+    """Write the output file, print the summary line, and return the exit code of the run."""
     with open(a.out, "w", encoding="utf-8", newline="\n") as f:
         json.dump(out, f, indent=1)
     ok = sum(1 for r in out["runs"] if r["status"] == "ok")
