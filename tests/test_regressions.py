@@ -348,6 +348,102 @@ class T(unittest.TestCase):
         self.assertEqual([r["status"] for r in runs], ["ok", "contaminated", "deferred"])
         self.assertIn("our own 1 request(s)", runs[1]["reason"])
 
+    def test_an_output_file_that_cannot_be_written_is_refused_before_anything_is_sent(self):
+        """Else every request goes to the shared server, and their results end in a traceback."""
+        with tempfile.TemporaryDirectory() as d:
+            for path in (os.path.join(d, "no-such-folder", "run.json"), d):
+                rc, text, posts = self.run_with_key("", "--out", path)
+                self.assertEqual((rc, posts), (2, 0), text)
+                self.assertIn("cannot write the output file", text)
+
+    def test_a_pause_that_cannot_be_slept_is_refused_before_anything_is_sent(self):
+        """time.sleep refuses it, but only after the first request was sent, and nothing was saved."""
+        for value in ("-1", "nan", "inf"):
+            rc, text, posts = self.run_with_key("", "--pause", value)
+            self.assertEqual((rc, posts), (2, 0), text)
+            self.assertIn("--pause must be 0 or more seconds", text)
+
+    def test_ctrl_c_keeps_the_rows_that_were_measured(self):
+        """Ctrl+C in the second request: the first row is saved, and the file says that the run was interrupted."""
+        real, calls = bg.one_request, []
+
+        def stopped_in_the_second(*a, **kw):
+            calls.append(1)
+            if len(calls) == 2:
+                raise KeyboardInterrupt
+            return real(*a, **kw)
+
+        s = Server([IDLE % 0])
+        self.addCleanup(s.srv.server_close)
+        self.addCleanup(s.srv.shutdown)
+        with tempfile.TemporaryDirectory() as d, contextlib.redirect_stdout(io.StringIO()) as said, contextlib.redirect_stderr(said), \
+                mock.patch.object(bg, "one_request", stopped_in_the_second):
+            out = os.path.join(d, "o.json")
+            try:
+                rc = bg.main(["run", "--base", s.url + "/v1", "--model", "m", "--metrics-url", s.url + "/metrics", "--second-look", "0",
+                              "--pause", "0", "--out", out, "--words", "10", "20", "30"])
+            except KeyboardInterrupt:
+                self.fail("Ctrl+C ended the program before the measured rows were saved")
+            with open(out, encoding="utf-8") as f:
+                saved = json.load(f)
+        self.assertEqual((rc, [r["status"] for r in saved["runs"]], saved.get("interrupted")), (130, ["ok"], True), said.getvalue())
+        self.assertIn("1 ok, 0 deferred", said.getvalue())
+
+    def interrupted(self, folder, asked, page=IDLE % 0, words=("10", "20", "30")):
+        """(exit code, what was printed) of a run with --out run.json in this folder; Ctrl+C comes at request number `asked`,
+        or, on a page that shows other requests, in the pause after the first deferral."""
+        real, calls = bg.one_request, []
+
+        def one_request(*a, **kw):
+            calls.append(1)
+            if len(calls) == asked:
+                raise KeyboardInterrupt
+            return real(*a, **kw)
+
+        s = Server([page])
+        self.addCleanup(s.srv.server_close)
+        self.addCleanup(s.srv.shutdown)
+        with contextlib.redirect_stdout(io.StringIO()) as said, contextlib.redirect_stderr(said), mock.patch.object(bg, "one_request", one_request), \
+                mock.patch.object(bg.time, "sleep", mock.Mock(side_effect=KeyboardInterrupt) if page != IDLE % 0 else time.sleep):
+            rc = bg.main(["run", "--base", s.url + "/v1", "--model", "m", "--metrics-url", s.url + "/metrics", "--second-look", "0", "--settle", "0",
+                          "--pause", "0", "--out", os.path.join(folder, "run.json"), "--words", *words])
+        return rc, said.getvalue()
+
+    def test_ctrl_c_does_not_write_over_an_earlier_result(self):
+        """The same command again, stopped by Ctrl+C: the file of the first run stays as it was, byte for byte."""
+        busy = "vllm:num_requests_running 3\nvllm:num_requests_waiting 0\nvllm:prompt_tokens_total 0\n"
+        for asked, page, kept in ((1, IDLE % 0, None), (1, busy, ["deferred"]), (2, IDLE % 0, ["ok"])):
+            with self.subTest(rows_closed=kept), tempfile.TemporaryDirectory() as d:
+                self.assertEqual(self.interrupted(d, 0)[0], 0)
+                with open(os.path.join(d, "run.json"), "rb") as f:
+                    before = f.read()
+                rc, said = self.interrupted(d, asked, page)
+                with open(os.path.join(d, "run.json"), "rb") as f:
+                    self.assertEqual(f.read(), before, "Ctrl+C wrote over the results of an earlier run")
+                self.assertEqual(rc, 130, said)
+                self.assertIn("run.json is unchanged", said)
+                others = sorted(set(os.listdir(d)) - {"run.json"})
+                if kept is None:
+                    self.assertEqual(others, [])
+                    self.assertIn("no row was closed", said)
+                    continue
+                self.assertEqual(others, ["run.interrupted-1.json"])
+                self.interrupted(d, asked, page)            # a third time: the second one's rows stay as well
+                self.assertIn("run.interrupted-2.json", os.listdir(d))
+                with open(os.path.join(d, "run.interrupted-1.json"), encoding="utf-8") as f:
+                    saved = json.load(f)
+                self.assertEqual(([r["status"] for r in saved["runs"]], saved["interrupted"]), (kept, True))
+                self.assertIn("1 closed row(s) saved", said)
+
+    def test_ctrl_c_says_how_many_rows_it_saved(self):
+        for asked, rows in ((1, 0), (3, 2)):
+            with tempfile.TemporaryDirectory() as d:
+                rc, said = self.interrupted(d, asked)
+                with open(os.path.join(d, "run.json"), encoding="utf-8") as f:
+                    saved = json.load(f)
+                self.assertEqual((rc, len(saved["runs"]), saved["interrupted"]), (130, rows, True))
+                self.assertIn("%d closed row(s) saved" % rows if rows else "no row was closed", said)
+
 
 class Cycle2(unittest.TestCase):
     def run_cli(self, argv):

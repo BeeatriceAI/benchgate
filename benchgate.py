@@ -406,11 +406,41 @@ def named_metrics(a):
 
 
 def cmd_run(a) -> int:
+    """`run`. Ctrl+C costs neither the rows that are closed nor the file of an earlier run; the exit code is then 130."""
+    a.partial, a.earlier = None, False
+    try:
+        return _run(a)
+    except KeyboardInterrupt:
+        if a.partial is None:           # the run had not begun
+            raise
+        a.partial["interrupted"] = True
+        rows = len(a.partial["runs"])
+        print("interrupted: the row in work is lost, %s" % ("%d closed row(s) saved" % rows if rows else "no row was closed"), file=sys.stderr)
+        if a.earlier:                   # only a run that came to its end may replace what is there
+            print("%s is unchanged" % a.out, file=sys.stderr)
+        if rows or not a.earlier:
+            save(a, a.partial, unused_name(a.out) if a.earlier else a.out)
+        return 130
+
+
+def unused_name(path: str) -> str:
+    """run.json -> run.interrupted-1.json, or the next number that is free."""
+    stem, ending = os.path.splitext(path)
+    n = 1
+    while os.path.exists("%s.interrupted-%d%s" % (stem, n, ending)):
+        n += 1
+    return "%s.interrupted-%d%s" % (stem, n, ending)
+
+
+def _run(a) -> int:
     # an unset shell variable arrives as "": refuse it, or the run would go on without the gate or the key file
     for flag, value in (("--metrics-url", a.metrics_url), ("--key-file", a.key_file)):
         if value is not None and not value.strip():
             print("%s was given an empty value" % flag, file=sys.stderr)
             return 2
+    if not 0 <= a.pause < math.inf:             # time.sleep refuses it, but only after the first request was sent
+        print("--pause must be 0 or more seconds", file=sys.stderr)
+        return 2
     named = named_metrics(a)
     if isinstance(named, str):
         print(named, file=sys.stderr)
@@ -431,6 +461,12 @@ def cmd_run(a) -> int:
         print("the access key may hold only printable ASCII characters (no line break inside it)", file=sys.stderr)
         return 2
 
+    try:                                        # found out only at the end, every request was sent for nothing
+        open(a.out, "a", encoding="utf-8").close()
+        a.earlier = os.path.getsize(a.out) > 0
+    except OSError as e:
+        print("cannot write the output file: %s" % e.strerror, file=sys.stderr)
+        return 2
     a.key = key                                 # for the second client of tools/live_trace.py
     log = a.log or (lambda event, **fields: None)
     refusal = ""        # why the last read of the metrics page gave nothing, if the server said so
@@ -471,6 +507,7 @@ def cmd_run(a) -> int:
     if named != BUILT_IN:
         out["named_metrics"] = {"running": list(named.running), "waiting": list(named.waiting), "ignored": list(named.ignored),
                                 "prompt_tokens": {None: "built-in", "": "not checked"}.get(named.prompt_tokens, named.prompt_tokens)}
+    a.partial = out
     own, uncounted = 0.0, 0
     last = start            # the last page with a token counter that did not show a restart
     unmoved, seen = 0.0, None        # our tokens since the counter last moved, and the page where it stood then
@@ -532,12 +569,18 @@ def cmd_run(a) -> int:
                     row.update(status="unverified" if why.startswith(UNVERIFIED) else "contaminated", reason=why)
                     print("%s (%d words): %s" % (row["status"], words, why), file=sys.stderr)
             close_row(row)
-    with open(a.out, "w", encoding="utf-8", newline="\n") as f:
+    a.earlier = False       # the run is complete: from here on the file is its own
+    return save(a, out, a.out)
+
+
+def save(a, out: dict, path: str) -> int:
+    """Write the output file, print the summary line, and return the exit code of the run."""
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
         json.dump(out, f, indent=1)
     ok = sum(1 for r in out["runs"] if r["status"] == "ok")
     n = lambda s: sum(r["status"] == s for r in out["runs"])
     more = ", %d unverified" % n("unverified") if n("unverified") else ""
-    print("%d ok, %d deferred, %d contaminated, %d error%s -> %s" % (ok, n("deferred"), n("contaminated"), n("error"), more, a.out))
+    print("%d ok, %d deferred, %d contaminated, %d error%s -> %s" % (ok, n("deferred"), n("contaminated"), n("error"), more, path))
     if "ended_early" in out:
         print("the run was ended: %s" % out["ended_early"], file=sys.stderr)
         return 1

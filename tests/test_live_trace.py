@@ -244,6 +244,21 @@ class Capture(unittest.TestCase):
         with open(self.trace, "rb") as f:
             self.assertEqual((code, f.read()), (2, before), said)
 
+    def test_ctrl_c_ends_the_capture_and_leaves_no_finished_trace(self):
+        """Before, the capture went on: it could wait 11 minutes for the second client, and named the hash of a run file
+        that could be the one of an earlier run."""
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(lt.bg, "one_request", side_effect=KeyboardInterrupt):
+            with open(os.path.join(d, "run.json"), "w", encoding="utf-8") as f:
+                f.write("an earlier run")
+            code, said, trace, out = self.capture(d)
+            with open(out, encoding="utf-8") as f:
+                self.assertEqual(f.read(), "an earlier run")
+            with open(trace, encoding="utf-8") as f:
+                self.assertNotIn("capture_end", [json.loads(x)["event"] for x in f], "an interrupted capture was recorded as finished")
+            self.assertEqual(code, 130, said)
+            self.assertIn("the trace is not finished", said)
+            self.assertEqual(self.check(trace)[0], 1)
+
     def test_a_capture_without_the_gate_is_refused(self):
         with contextlib.redirect_stderr(io.StringIO()) as said:
             code = lt.main(["capture", "--trace", os.path.join(self.dir.name, "n.jsonl"), "--server", "x", "--base", "http://127.0.0.1:9/v1",
