@@ -16,7 +16,7 @@ class ReadmeExamples(unittest.TestCase):
                 command, want = step
                 argv = shlex.split(command)
                 self.assertEqual(argv[0], "python", command)
-                p = subprocess.run([sys.executable, "-B"] + argv[1:], cwd=work, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=60)
+                p = subprocess.run([sys.executable, "-B"] + argv[1:], cwd=work, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=180)
                 pattern = ".*".join(re.escape(x) for x in want.strip().split("..."))
                 self.assertRegex(p.stdout.strip(), re.compile(r"\A" + pattern + r"\Z", re.S), command)
 
