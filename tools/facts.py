@@ -5,13 +5,13 @@
     python tools/facts.py --write    # put it into the README, between the two facts marks
 
 Every number is counted here: the tests by loading them (not by running them), the platforms and the
-coverage floor from the CI workflow, the last release from CHANGELOG.md, the defects and guarantees from
-their JSON lists, the runs against a real server from results/. tests/test_facts.py runs --check, so CI
+coverage floor from the CI workflow, the last release from CHANGELOG.md (with git here, its tag must exist),
+the defects and guarantees from their JSON lists, the runs against a real server from results/RUN-*.json. tests/test_facts.py runs --check, so CI
 fails when the line and the repository disagree. Standard library only.
 """
-import glob, json, os, re, sys, unittest
+import glob, json, os, re, subprocess, sys, unittest
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-BEGIN, END = "<!-- facts:begin -->", "<!-- facts:end -->"
+BEGIN, END = "<!-- facts: written by tools/facts.py, do not edit by hand -->", "<!-- /facts -->"
 SYSTEMS = {"ubuntu": "Linux", "windows": "Windows", "macos": "macOS"}
 
 
@@ -31,27 +31,45 @@ def facts() -> dict:
     platforms: dict = {}
     for system, python in re.findall(r'^\s*- \{os: ([a-z]+)[^,]*, python: "([\d.]+)"\}', workflow, re.M):
         platforms.setdefault(SYSTEMS[system], []).append(python)
-    tests = unittest.TestLoader().discover(os.path.join(ROOT, "tests"), top_level_dir=os.path.join(ROOT, "tests"))
+    loader = unittest.TestLoader()
+    tests = loader.discover(os.path.join(ROOT, "tests"), top_level_dir=os.path.join(ROOT, "tests"))
+    if loader.errors:
+        raise ValueError("a test file does not load, so the tests cannot be counted: %s" % loader.errors[0][-300:])
+    try:            # with git and its tags here, the release that the changelog names must be a tag
+        tags = subprocess.run(["git", "tag", "--list"], cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=30).stdout.decode().split()
+    except (OSError, subprocess.TimeoutExpired):
+        tags = []
+    if tags and "v" + release.group(1) not in tags:
+        raise ValueError("CHANGELOG.md names release %s, but git has no tag v%s" % (release.group(1), release.group(1)))
+    defects = json.loads(text("tests", "defects.json"))
     return {"version": version(), "release": release.group(1), "released": release.group(2), "tests": tests.countTestCases(),
             "platforms": platforms, "coverage_floor": int(re.search(r"--fail-under=(\d+)", workflow).group(1)),
-            "defects": len(json.loads(text("tests", "defects.json"))), "guarantees": len(json.loads(text("tests", "guarantees.json"))),
+            "defects": len(defects), "fixed_later": sum(d["fixed"] > release.group(2) for d in defects),
+            "guarantees": len(json.loads(text("tests", "guarantees.json"))),
             "real_runs": len(glob.glob(os.path.join(ROOT, "results", "RUN-*.json")))}
 
 
 def line() -> str:
     f = facts()
-    state = "released" if f["version"] == f["release"] else "not released"
     ci = " and ".join("%s (Python %s)" % (system, ", ".join(versions)) for system, versions in f["platforms"].items())
-    return ("**Facts**, counted by `python tools/facts.py` and compared with this line by the tests: "
-            "version %s on `main`, %s; last release %s (%s); %d tests; CI on %s; CI fails under %d%% line and branch coverage"
-            "; %d defects listed, each with a test that fails without its fix; %d guarantees, each with a test"
-            "; runs against a real server: %d" % (f["version"], state, f["release"], f["released"], f["tests"], ci,
-                                                   f["coverage_floor"], f["defects"], f["guarantees"], f["real_runs"]))
+    return "; ".join([
+        "**Facts**, written by `python tools/facts.py` and checked by the tests: %d tests" % f["tests"],
+        "CI fails under %d%% line and branch coverage of `benchgate.py`" % f["coverage_floor"],
+        "CI runs the tests on " + ci,
+        "last release %s on %s" % (f["release"], f["released"]),
+        "`main` is %s, %s" % (f["version"], "released" if f["version"] == f["release"] else "not released"),
+        "%d defects listed, %d of them fixed after the day of the last release, and %d guarantees, each held by a test"
+        % (f["defects"], f["fixed_later"], f["guarantees"]),
+        "runs against a real server: %d" % f["real_runs"]])
 
 
 def main(argv=None) -> int:
     argv = sys.argv[1:] if argv is None else argv
-    readme, want = text("README.md"), line()
+    try:
+        readme, want = text("README.md"), line()
+    except ValueError as e:
+        print("facts: %s" % e)
+        return 1
     if argv == ["--check"]:
         have = re.search(re.escape(BEGIN) + r"\n(.*)\n" + re.escape(END), readme, re.S)
         if not have or have.group(1) != want:

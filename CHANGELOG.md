@@ -2,6 +2,11 @@
 
 ## Unreleased (0.3.0.dev0)
 Not run against a live llama.cpp or vLLM server: tested on synthetic pages.
+- Changed: the first line of `--help` and the package description no longer say that the tool refuses to run, or defers, while real users are on the server. It goes by the server's metrics page. CORRECTIONS.md lists this and the other statements that were wrong.
+- Changed: `examples/try_it.py` has a third case, a second client that arrives during the run, and says in its last line that all of it is synthetic. It now takes about 15 seconds.
+- Added: `tools/facts.py` counts the facts line of the README from the repository; a test compares the two.
+- Added: CORRECTIONS.md, FAIL-CLOSED.md (the table of metrics pages, with the tests for each row) and METRICS.md (metric names and page rules), the last two moved out of the README. DEFECTS.md gives the day of each fix.
+- Removed: `data/` (raw files of an earlier private script, not benchgate output), `results/FIXTURE-idle-run.*` (a fake-server run saved by version 0.1.0) and `tools/check_readme_numbers.py`. They stay in the git history and in the tag v0.2.0.
 - Fixed: an output file that cannot be written (in a folder that does not exist, for example) is refused with exit code 2 before anything is sent. Before, every request was sent and the results ended in a traceback. `run` now opens `--out` for appending at its start, so during a first run a file of that name exists and is empty.
 - Fixed: a `--pause` below 0, or one that is not a number, is refused with exit code 2. Before, one request was sent, and then the run ended in a traceback.
 - Fixed: Ctrl+C saves the rows that are closed, with `"interrupted": true` in the file, and the exit code is 130. The row in work is lost. Before, nothing was saved.
