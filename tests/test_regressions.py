@@ -348,6 +348,47 @@ class T(unittest.TestCase):
         self.assertEqual([r["status"] for r in runs], ["ok", "contaminated", "deferred"])
         self.assertIn("our own 1 request(s)", runs[1]["reason"])
 
+    def test_an_output_file_that_cannot_be_written_is_refused_before_anything_is_sent(self):
+        """Else every request goes to the shared server, and their results end in a traceback."""
+        with tempfile.TemporaryDirectory() as d:
+            for path in (os.path.join(d, "no-such-folder", "run.json"), d):
+                rc, text, posts = self.run_with_key("", "--out", path)
+                self.assertEqual((rc, posts), (2, 0), text)
+                self.assertIn("cannot write the output file", text)
+
+    def test_a_pause_that_cannot_be_slept_is_refused_before_anything_is_sent(self):
+        """time.sleep refuses it, but only after the first request was sent, and nothing was saved."""
+        for value in ("-1", "nan", "inf"):
+            rc, text, posts = self.run_with_key("", "--pause", value)
+            self.assertEqual((rc, posts), (2, 0), text)
+            self.assertIn("--pause must be 0 or more seconds", text)
+
+    def test_ctrl_c_keeps_the_rows_that_were_measured(self):
+        """Ctrl+C in the second request: the first row is saved, and the file says that the run was interrupted."""
+        real, calls = bg.one_request, []
+
+        def stopped_in_the_second(*a, **kw):
+            calls.append(1)
+            if len(calls) == 2:
+                raise KeyboardInterrupt
+            return real(*a, **kw)
+
+        s = Server([IDLE % 0])
+        self.addCleanup(s.srv.server_close)
+        self.addCleanup(s.srv.shutdown)
+        with tempfile.TemporaryDirectory() as d, contextlib.redirect_stdout(io.StringIO()) as said, contextlib.redirect_stderr(said), \
+                mock.patch.object(bg, "one_request", stopped_in_the_second):
+            out = os.path.join(d, "o.json")
+            try:
+                rc = bg.main(["run", "--base", s.url + "/v1", "--model", "m", "--metrics-url", s.url + "/metrics", "--second-look", "0",
+                              "--pause", "0", "--out", out, "--words", "10", "20", "30"])
+            except KeyboardInterrupt:
+                self.fail("Ctrl+C ended the program before the measured rows were saved")
+            with open(out, encoding="utf-8") as f:
+                saved = json.load(f)
+        self.assertEqual((rc, [r["status"] for r in saved["runs"]], saved.get("interrupted")), (130, ["ok"], True), said.getvalue())
+        self.assertIn("1 ok, 0 deferred", said.getvalue())
+
 
 class Cycle2(unittest.TestCase):
     def run_cli(self, argv):
