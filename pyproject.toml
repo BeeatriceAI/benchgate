@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "benchgate"
-version = "0.3.0.dev0"
+version = "0.3.0"
 description = "Single-stream LLM benchmark for shared servers, first-token time and decode tokens per second, sends nothing if the server's metrics page shows other requests or is unreadable, Python standard library only."
 readme = "README.md"
 license = "Apache-2.0"

@@ -2,7 +2,7 @@
 
 **Not checked on a running server.** Every row was run against a small server inside the tests, which serves the page that the row describes.
 
-Each reason is the tool's own text (version 0.3.0.dev0, 2026-12-27). The last column names the tests for the row. `tests/test_docs.py` checks that every test named here exists; it does not check that a test covers every word of its row. Read the test if the row matters to you.
+Each reason is the tool's own text (version 0.3.0, 2026-12-27). The last column names the tests for the row. `tests/test_docs.py` checks that every test named here exists; it does not check that a test covers every word of its row. Read the test if the row matters to you.
 
 | What `/metrics` serves | Result | Request sent? | Test |
 |---|---|---|---|

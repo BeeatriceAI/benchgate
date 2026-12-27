@@ -56,8 +56,8 @@ class Facts(unittest.TestCase):
         def prepare(copy, version="0.9.0"):
             subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "--allow-empty", "-m", "x"], cwd=copy, check=True)
             subprocess.run(["git", "tag", "v0.2.0"], cwd=copy, check=True)
-            for name, old, new in (("CHANGELOG.md", "## 0.2.0 - ", "## 0.9.0 - 2027-01-01\n\n## 0.2.0 - "),
-                                   ("benchgate.py", '__version__ = "0.3.0.dev0"', '__version__ = "%s"' % version)):
+            for name, old, new in (("CHANGELOG.md", "## 0.3.0 - ", "## 0.9.0 - 2027-01-01\n\n## 0.3.0 - "),
+                                   ("benchgate.py", '__version__ = "0.3.0"', '__version__ = "%s"' % version)):
                 with open(os.path.join(copy, name), encoding="utf-8") as f:
                     text = f.read().replace(old, new, 1)
                 with open(os.path.join(copy, name), "w", encoding="utf-8", newline="\n") as f:
