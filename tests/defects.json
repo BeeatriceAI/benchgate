@@ -1079,7 +1079,8 @@
   "undo": [
    {
     "fixed": [
-     "        open(a.out, \"a\", encoding=\"utf-8\").close()"
+     "        open(a.out, \"a\", encoding=\"utf-8\").close()",
+     "        a.earlier = os.path.getsize(a.out) > 0"
     ],
     "before": [
      "        pass"
