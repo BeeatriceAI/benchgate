@@ -347,7 +347,7 @@
   "undo": [
    {
     "fixed": [
-     "            m = _LINE.match(line.strip())",
+     "            m = None if quoted else _LINE.match(line.strip())",
      "            try:"
     ],
     "before": [
@@ -360,13 +360,72 @@
    {
     "fixed": [
      "            except ValueError:",
-     "                value = math.nan",
-     "            out"
+     "                value = math.nan"
     ],
     "before": [
      "            except ValueError:",
-     "                continue",
-     "            out"
+     "                continue"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "second-look",
+  "guarantee": "Nothing is sent if a second look at the page, `--second-look` seconds after the first, finds requests.",
+  "file": "benchgate.py",
+  "test": "test_review.Review.test_a_user_who_shows_only_in_the_second_look_is_seen",
+  "fails_with": "!= (1, 'deferred', 0)",
+  "undo": [
+   {
+    "fixed": [
+     "                if not why:",
+     "                    first = now"
+    ],
+    "before": [
+     "                if False:",
+     "                    first = now"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "live-page",
+  "guarantee": "If the prompt token counter does not move after our own request, that result is not counted and the run ends.",
+  "file": "benchgate.py",
+  "test": "test_review.Review.test_a_frozen_page_is_noticed_after_one_request_and_ends_the_run",
+  "fails_with": "!= (1, ['contaminated'], 1)",
+  "undo": [
+   {
+    "fixed": [
+     "            if not still:"
+    ],
+    "before": [
+     "            if True:"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "whole-page",
+  "guarantee": "Nothing is sent on a page that is cut short, or whose end cannot be known.",
+  "file": "benchgate.py",
+  "test": "test_review.Review.test_a_page_that_was_cut_short_is_refused",
+  "fails_with": "!= (1, 'deferred', 0)",
+  "undo": [
+   {
+    "fixed": [
+     "            raise NotWhole(\"the answer does not say"
+    ],
+    "before": [
+     "            print(\"the answer does not say"
+    ]
+   },
+   {
+    "fixed": [
+     "                if not chunked and len(data) != int(length) or data and not data.endswith(b\"\\n\"):"
+    ],
+    "before": [
+     "                if False:"
     ]
    }
   ]

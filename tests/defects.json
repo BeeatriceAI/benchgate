@@ -53,7 +53,7 @@
   "undo": [
    {
     "fixed": [
-     "_LINE = re.compile(r'^([a-zA-Z_:][a-zA-Z0-9_:]*)(\\{(?:[^\"}]|\"(?:[^\"\\\\]|\\\\.)*\")*\\})?\\s+(\\S+)(?:\\s+-?\\d+)?$')"
+     "_LINE = re.compile(r'^([a-zA-Z_:][a-zA-Z0-9_:]*)(\\{(?:[^\"}]|\"(?:[^\"\\\\]|\\\\.)*\")*\\})?\\s+(\\S+)(?:\\s+(-?\\d+))?$')"
     ],
     "before": [
      "_LINE = re.compile(r\"^([a-zA-Z_:][a-zA-Z0-9_:]*)(\\{[^}]*\\})?\\s+([0-9.eE+\\-]+|NaN|\\+Inf)$\")"
@@ -186,12 +186,13 @@
   "undo": [
    {
     "fixed": [
-     "        if not (running <= 1 and waiting == 0) or time.perf_counter() >= deadline:",
+     "        elif not (running <= 1 and waiting == 0) or time.perf_counter() >= deadline:",
      "            return \"%g request(s) running and %g waiting after the request\" % (running, waiting) + (odd and \"; \" + odd)",
      "        time.sleep(0.1)"
     ],
     "before": [
-     "        break"
+     "        else:",
+     "            break"
     ]
    }
   ]
@@ -726,7 +727,7 @@
   "fixed": "2026-12-27",
   "commit": "f370412",
   "file": "benchgate.py",
-  "what": "Requests in another state than running or waiting (`vllm:num_requests_swapped` up to vLLM 0.9) were not seen.",
+  "what": "Requests in another state than running or waiting (`vllm:num_requests_swapped` up to vLLM 0.9.0) were not seen.",
   "test": "test_blind_spots.Blind.test_requests_in_a_state_without_a_name_of_its_own_are_seen",
   "fails_with": "!= (1, 'deferred', 0)",
   "fails_at": "self.assertEqual((rc, runs[0][\"status\"], s.posts), (1, \"deferred\", 0), text)",
@@ -775,7 +776,7 @@
   "undo": [
    {
     "fixed": [
-     "            m = _LINE.match(line.strip())",
+     "            m = None if quoted else _LINE.match(line.strip())",
      "            try:"
     ],
     "before": [
@@ -788,13 +789,11 @@
    {
     "fixed": [
      "            except ValueError:",
-     "                value = math.nan",
-     "            out"
+     "                value = math.nan"
     ],
     "before": [
      "            except ValueError:",
-     "                continue",
-     "            out"
+     "                continue"
     ]
    }
   ]
@@ -811,10 +810,10 @@
   "undo": [
    {
     "fixed": [
-     "(value if value >= 0 else math.nan)"
+     "(value if value >= 0 and not old else math.nan)"
     ],
     "before": [
-     "value"
+     "(value if not old else math.nan)"
     ]
    }
   ]
@@ -836,6 +835,142 @@
     "before": [
      "                    out[\"runs\"].append(row)",
      "                    continue"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "lagging-gauge",
+  "fixed": "2026-12-27",
+  "commit": "d3357b0",
+  "file": "benchgate.py",
+  "what": "A gauge that lags behind the work was read once: a user who had just started was not seen. (review)",
+  "test": "test_review.Review.test_a_user_who_shows_only_in_the_second_look_is_seen",
+  "fails_with": "!= (1, 'deferred', 0)",
+  "fails_at": "self.assertEqual((rc, runs[0][\"status\"], s.posts_while_user), (1, \"deferred\", 0), what)",
+  "undo": [
+   {
+    "fixed": [
+     "                if not why:",
+     "                    first = now"
+    ],
+    "before": [
+     "                if False:",
+     "                    first = now"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "frozen-page",
+  "fixed": "2026-12-27",
+  "commit": "d3357b0",
+  "file": "benchgate.py",
+  "what": "A page that never changes, from a cache for example, was trusted for the whole run. (review)",
+  "test": "test_review.Review.test_a_frozen_page_is_noticed_after_one_request_and_ends_the_run",
+  "fails_with": "!= (1, ['contaminated'], 1)",
+  "undo": [
+   {
+    "fixed": [
+     "            if not still:"
+    ],
+    "before": [
+     "            if True:"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "page-without-end",
+  "fixed": "2026-12-27",
+  "commit": "d3357b0",
+  "file": "benchgate.py",
+  "what": "A page that came in small pieces was read for as long as it lasted. (review)",
+  "test": "test_review.Review.test_a_page_that_never_ends_is_given_up",
+  "fails_with": "not less than 2",
+  "undo": [
+   {
+    "fixed": [
+     "    t.join(PAGE_SECONDS)"
+    ],
+    "before": [
+     "    t.join()"
+    ]
+   },
+   {
+    "fixed": [
+     "        while time.perf_counter() < deadline:"
+    ],
+    "before": [
+     "        while True:"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "cut-page",
+  "fixed": "2026-12-27",
+  "commit": "d3357b0",
+  "file": "benchgate.py",
+  "what": "A page that was cut off, with code 206 or without a length, was read as if it were whole. (review)",
+  "test": "test_review.Review.test_a_page_that_was_cut_short_is_refused",
+  "fails_with": "!= (1, 'deferred', 0)",
+  "fails_at": "self.assertEqual((rc, runs[0][\"status\"], s.posts_while_user), (1, \"deferred\", 0), what)",
+  "undo": [
+   {
+    "fixed": [
+     "            raise NotWhole(\"the answer does not say"
+    ],
+    "before": [
+     "            print(\"the answer does not say"
+    ]
+   },
+   {
+    "fixed": [
+     "                if not chunked and len(data) != int(length) or data and not data.endswith(b\"\\n\"):"
+    ],
+    "before": [
+     "                if False:"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "old-sample",
+  "fixed": "2026-12-27",
+  "commit": "d3357b0",
+  "file": "benchgate.py",
+  "what": "The timestamp of a sample was not looked at, so numbers hours old counted as now. (review)",
+  "test": "test_review.Review.test_an_old_sample_does_not_count",
+  "fails_with": "!= (1, 'deferred', 0)",
+  "fails_at": "self.assertEqual((rc, runs[0][\"status\"], s.posts_while_user), (1, \"deferred\", 0), what)",
+  "undo": [
+   {
+    "fixed": [
+     "value >= 0 and not old"
+    ],
+    "before": [
+     "value >= 0"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "other-names",
+  "fixed": "2026-12-27",
+  "commit": "d3357b0",
+  "file": "benchgate.py",
+  "what": "Names in capital letters or with other words (`ongoing`, `tgi_queue_size`) were not taken for requests. (review)",
+  "test": "test_review.Review.test_requests_under_other_names_are_seen",
+  "fails_with": "!= (1, 'deferred', 0)",
+  "fails_at": "self.assertEqual((rc, runs[0][\"status\"], s.posts_while_user), (1, \"deferred\", 0), what)",
+  "undo": [
+   {
+    "fixed": [
+     "_IN_FLIGHT.match(n)"
+    ],
+    "before": [
+     "re.match(r\"(?=.*req)(?=.*(?:running|waiting))\", n)"
     ]
    }
   ]

@@ -111,7 +111,7 @@ class Blind(unittest.TestCase):
         self.assertIn(line + " is 2", runs[0]["reason"])
 
     def test_requests_in_a_state_without_a_name_of_its_own_are_seen(self):
-        """vLLM up to 0.9 can swap a running request out: it is then neither running nor waiting."""
+        """vLLM up to 0.9.0 can swap a running request out: it is then neither running nor waiting."""
         self.other_state("vllm-0.6.0", "vllm:num_requests_swapped")
 
     def test_requests_in_another_state_of_a_named_engine_are_seen(self):

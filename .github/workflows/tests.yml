@@ -58,7 +58,7 @@ jobs:
           PYTHONPATH: tests
         run: |
           python -m pip install --quiet coverage==7.18.0
-          python -B -m coverage run -m unittest test_benchgate test_regressions test_blind_spots test_live_trace test_readme
+          python -B -m coverage run -m unittest test_benchgate test_regressions test_blind_spots test_review test_live_trace test_readme
           python -m coverage combine
           python -m coverage report --format=markdown >> "$GITHUB_STEP_SUMMARY" || true
           python -m coverage report --fail-under=94
