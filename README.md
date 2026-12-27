@@ -17,7 +17,7 @@ It sends no benchmark request when:
 - the page lacks a number the gate needs, or shows requests under a metric name it does not know.
 
 <!-- facts: written by tools/facts.py, do not edit by hand -->
-**Facts**, written by `python tools/facts.py` and checked by the tests: 156 tests; CI fails under 94% line and branch coverage of `benchgate.py`; CI runs the tests on Linux (Python 3.9, 3.12, 3.14) and Windows (Python 3.12); last release 0.2.0 on 2026-12-22; `main` is 0.3.0.dev0, not released; 52 defects listed, 35 of them fixed after the day of the last release, and 24 guarantees, each held by a test; runs against a real server: 0
+**Facts**, counted by `tools/facts.py` and checked in CI: 159 tests; coverage floor 94%; CI on Linux (Python 3.9, 3.12, 3.14) and Windows (Python 3.12); last release 0.2.0, 2026-12-22; 52 defects listed, the fixes of 42 are not in that release; runs against a real server: 0
 <!-- /facts -->
 
 ## Try it: one command, no GPU, nothing to install
