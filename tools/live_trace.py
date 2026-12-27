@@ -213,8 +213,10 @@ def decide_again(events: list) -> list:
             why = why and why + refusal
             free, status = (None, "deferred") if why or status else (e["row"], None)
         elif e["event"] == "after":
-            why = bg.after_reason(lambda: page, e["start"], e["last"], e["own"], limit, 0, e["uncounted"], named, e["must_grow"])
-            status = "contaminated" if why else status
+            why = bg.after_reason(lambda: page, e["start"], e["last"], e["own"], limit, 0, e["uncounted"], named,
+                                  math.inf if e["unmoved"] is None else e["unmoved"])
+            if why and status != "error":
+                status = "unverified" if why.startswith(bg.UNVERIFIED) else "contaminated"
         elif e["event"] == "send":
             if e["row"] != free:
                 problems.append("line %d: a request without a gate that let it through" % n)

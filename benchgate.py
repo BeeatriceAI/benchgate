@@ -62,6 +62,7 @@ _IN_FLIGHT = re.compile(r"(?=.*(?:req|sequence|slot))(?=.*(?:running|waiting|que
 _NOT_NOW = re.compile(r"(?:^|[:_])max_|_(?:total|count|sum|bucket|created|info|per_decode)$", re.I)
 PAGE_SECONDS, PAGE_BYTES, SAMPLE_AGE = 5.0, 16 << 20, 60.0      # limits for one read of the metrics page
 NOT_LIVE = "the prompt token counter did not grow after our own request"
+UNVERIFIED = "not verifiable: the prompt token counter did not move, "
 NET_ERRORS = (OSError, ValueError, http.client.HTTPException)
 GEN_TOK = "vllm:generation_tokens_total"
 # what `counters` reads: the vLLM name, then the llama.cpp name where that server has one
@@ -233,12 +234,23 @@ def foreign_reason(now: dict, start: dict | None, own_prompt_tokens: float, limi
         foreign = (now.get(names[2], math.nan) - start[names[2]]) - own_prompt_tokens
         if not math.isfinite(foreign):
             return "prompt token counter disappeared or is not a number"
+        step = display_step(now[names[2]])
+        if foreign > limit and step > limit:
+            return "%d prompt tokens since start are not known to be ours; the page shows the counter in steps of %g" % (foreign, step)
         if foreign > limit and uncounted:
             return ("%d prompt tokens since start are not known to be ours: from other clients, or from our own "
                     "%d request(s) without a token count" % (foreign, uncounted))
         if foreign > limit:
             return "other clients sent %d prompt tokens since start" % foreign
     return None
+
+
+def display_step(value: float) -> float:
+    """How far apart the numbers are that the page can show near this one, 0 if every digit seems to be there.
+    llama.cpp writes six digits: from 100 million on, its counter moves in steps of 1,000."""
+    if not 1e6 <= value < math.inf or float("%g" % value) != value:
+        return 0.0
+    return 10.0 ** (int(("%e" % value).split("e")[1]) - 5)
 
 
 def counter_fell(now: dict | None, last: dict | None, named: Named = BUILT_IN) -> bool:
@@ -255,10 +267,11 @@ def counter_is_new(now: dict | None, start: dict, named: Named = BUILT_IN) -> bo
 
 
 def after_reason(sample, start: dict | None, last: dict | None, own_prompt_tokens: float, limit: float, settle_s: float,
-                 uncounted: int = 0, named: Named = BUILT_IN, must_grow: bool = False) -> str | None:
+                 uncounted: int = 0, named: Named = BUILT_IN, unmoved: float = 0) -> str | None:
     """Why the request that just ended was not alone on the server, else None. Our own request may
     still be listed for a moment, so ONE active request is given settle_s seconds to disappear.
-    must_grow: our request had prompt tokens to count, so that the counter of a live page has to move."""
+    unmoved: how many tokens of ours were sent since the counter last moved, this request included; if that is
+    more than one step of the counter, a live page has to show it. math.inf: our request failed, so nobody knows."""
     deadline = time.perf_counter() + settle_s
     while True:
         now = sample()
@@ -267,12 +280,17 @@ def after_reason(sample, start: dict | None, last: dict | None, own_prompt_token
             return "metrics unreadable after the request"
         running, waiting = (sum(now[n] for n in group) for group in names[:2])
         odd = unknown_requests(now, names, named)
-        still = must_grow and names[2] and last and now.get(names[2]) == last.get(names[2])
+        still = unmoved and names[2] and last and now.get(names[2]) == last.get(names[2])
         if running == 0 and waiting == 0 and not odd:
             if not still:
                 break
             if time.perf_counter() >= deadline:
-                return NOT_LIVE + ": the page is old, or not the one of this server"
+                step = display_step(now[names[2]])
+                if unmoved == math.inf:
+                    return NOT_LIVE + ", which failed: it cannot be told whether the page is live"
+                if unmoved > step:
+                    return NOT_LIVE + ": the page is old, or not the one of this server"
+                return UNVERIFIED + "but it is shown in steps of %g and only %g of our tokens were sent since it last did" % (step, unmoved)
         elif not (running <= 1 and waiting == 0) or time.perf_counter() >= deadline:
             return "%g request(s) running and %g waiting after the request" % (running, waiting) + (odd and "; " + odd)
         time.sleep(0.1)
@@ -436,8 +454,6 @@ def cmd_run(a) -> int:
         nonlocal stopped
         out["runs"].append(row)
         log("row", row=len(out["runs"]) - 1, status=row["status"])
-        if row["status"] == "contaminated" and row["reason"].startswith(NOT_LIVE):
-            out["ended_early"] = row["reason"]
         stopped = bool(a.on_row and a.on_row(row)) or "ended_early" in out
         if not stopped:
             time.sleep(a.pause)
@@ -450,7 +466,8 @@ def cmd_run(a) -> int:
         out["named_metrics"] = {"running": list(named.running), "waiting": list(named.waiting), "ignored": list(named.ignored),
                                 "prompt_tokens": {None: "built-in", "": "not checked"}.get(named.prompt_tokens, named.prompt_tokens)}
     own, uncounted = 0.0, 0
-    last = start
+    last = start            # the last page with a token counter that did not show a restart
+    unmoved, seen = 0.0, None        # our tokens since the counter last moved, and the page where it stood then
     stopped = False
     for words in a.words:
         for rep in range(a.repeat):
@@ -459,9 +476,10 @@ def cmd_run(a) -> int:
             row = {"target_words": words, "rep": rep + 1, "utc": dt.datetime.now(dt.timezone.utc).isoformat()}
             if a.metrics_url:
                 now = sample()
-                if start is None or counter_fell(now, last, named) or counter_is_new(now, start, named):
+                if start is None or counter_fell(now, last, named) or counter_fell(now, start, named) or counter_is_new(now, start, named):
                     start, own, uncounted = now, 0.0, 0      # first readable page, or first page after an engine restart
-                last = now or last
+                if counter_is_new(now, {}, named):
+                    last = now
                 why = busy_reason(now, start, own, a.max_foreign_prompt_tokens, uncounted, named)
                 why = why and why + refusal
                 log("gate", row=len(out["runs"]), reason=why, start=start, own=own, uncounted=uncounted)
@@ -470,7 +488,11 @@ def cmd_run(a) -> int:
                     why, now = look_again(sample, a.second_look, first, start, own, a.max_foreign_prompt_tokens, uncounted, named)
                     why = why and why + refusal
                     log("second_look", row=len(out["runs"]), reason=why, first=first, start=start, own=own, uncounted=uncounted)
-                    last = now or last
+                    if not why:         # else it can be the first page after a restart, which the next row has to notice
+                        last = now
+                        token = engine_of(now, named)[2]
+                        if seen is None or seen.get(token) != now.get(token):
+                            unmoved, seen = 0.0, now
                 if why:
                     row.update(status="deferred", reason=why)
                     print("deferred (%d words): %s" % (words, why), file=sys.stderr)
@@ -484,13 +506,8 @@ def cmd_run(a) -> int:
                 row["status"] = "ok"
                 own += row["prompt_tokens"] or 0
                 uncounted += row["prompt_tokens"] is None
-                if a.metrics_url:
-                    must_grow = row["prompt_tokens"] is None or row["prompt_tokens"] > row["cached_tokens"]
-                    why = after_reason(sample, start, last, own, a.max_foreign_prompt_tokens, a.settle, uncounted, named, must_grow)
-                    log("after", row=len(out["runs"]), reason=why, start=start, last=last, own=own, uncounted=uncounted, must_grow=must_grow)
-                    if why:
-                        row.update(status="contaminated", reason=why)
-                        print("contaminated (%d words): %s" % (words, why), file=sys.stderr)
+                # without a count: a word is at least one token
+                unmoved += words if row["prompt_tokens"] is None else max(0, row["prompt_tokens"] - row["cached_tokens"])
             except NET_ERRORS as e:
                 why = str(e)
                 if isinstance(e, urllib.error.HTTPError):
@@ -500,14 +517,24 @@ def cmd_run(a) -> int:
                 row.update(status="error", reason=why[:200])
                 uncounted += 1
                 log("answer", row=len(out["runs"]), times=times, error=type(e).__name__)
+            if a.metrics_url:
+                failed = row["status"] == "error"
+                why = after_reason(sample, start, last, own, a.max_foreign_prompt_tokens, a.settle, uncounted, named, math.inf if failed else unmoved)
+                log("after", row=len(out["runs"]), reason=why, start=start, last=last, own=own, uncounted=uncounted, unmoved=None if failed else unmoved)
+                if why and why.startswith(NOT_LIVE):
+                    out["ended_early"] = why
+                if why and not failed:
+                    row.update(status="unverified" if why.startswith(UNVERIFIED) else "contaminated", reason=why)
+                    print("%s (%d words): %s" % (row["status"], words, why), file=sys.stderr)
             close_row(row)
     with open(a.out, "w", encoding="utf-8", newline="\n") as f:
         json.dump(out, f, indent=1)
     ok = sum(1 for r in out["runs"] if r["status"] == "ok")
     n = lambda s: sum(r["status"] == s for r in out["runs"])
-    print("%d ok, %d deferred, %d contaminated, %d error -> %s" % (ok, n("deferred"), n("contaminated"), n("error"), a.out))
+    more = ", %d unverified" % n("unverified") if n("unverified") else ""
+    print("%d ok, %d deferred, %d contaminated, %d error%s -> %s" % (ok, n("deferred"), n("contaminated"), n("error"), more, a.out))
     if "ended_early" in out:
-        print("the run was ended: the gate cannot work with this metrics page", file=sys.stderr)
+        print("the run was ended: %s" % out["ended_early"], file=sys.stderr)
         return 1
     return 0 if ok else 1
 

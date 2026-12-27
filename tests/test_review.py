@@ -41,7 +41,8 @@ class Server:
                 self.end_headers()
                 for d in events or ({"choices": [{"delta": {"content": "a"}}]}, {"choices": [{"delta": {"content": "b"}}]}, {"choices": [], "usage": usage}):
                     self.wfile.write(("data: %s\n\n" % json.dumps(d)).encode())
-                self.wfile.write(b"data: [DONE]\n\n")
+                if events is None:
+                    self.wfile.write(b"data: [DONE]\n\n")
 
         self.srv = Quiet(("127.0.0.1", 0), H)
         self.url = "http://127.0.0.1:%d" % self.srv.server_port
